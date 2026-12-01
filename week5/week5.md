@@ -13,12 +13,13 @@
 
 ### 확인질문: 구의 모든 픽셀이 같은 색이면 왜 원으로 보입니까? 구로 보이려면 픽셀마다 무엇이 달라져야 합니까?
 
-조명계산이 없으면 모든 픽셀이 같은 색으로 보이게 되고, 구로 보이게 하려면 픽셀마다 빛의 방향과 법선 사이에 각도를 이용한 계산(내적)을 이용해 조명 계산을 해줘야 한다.
+조명계산이 없으면 모든 픽셀이 같은 색으로 보이게 되어 밝기 차이가 없다. 그러면 테두리(윤곽선)만 구분되는데, 구의 윤곽선은 어느 방향에서 봐도 원이기 때문에 원으로 보인다. 구로 보이게 하려면 픽셀마다 빛의 방향과 법선 사이에 각도를 이용한 계산(내적)을 이용해 조명 계산을 해줘야 한다.
 
 ### 단계 1 - 확산 반사
 
 ![단계 1](images/step1.png)
 
+```glsl
 void main() {
   if (uEmissive) {                    // 광원 자신은 조명 계산을 하지 않는다
     fragColor = vec4(uBaseColor, 1.0);
@@ -32,6 +33,7 @@ void main() {
 
   fragColor = vec4(diffuse, 1.0);
 }
+```
 
 ### 확인질문: max를 지우면 어떻게 될까요?
 
@@ -41,5 +43,84 @@ void main() {
 
 ![단계 2](images/step2.png)
 
+```glsl
+vec3 ambient = 0.08 * uBaseColor;
+fragColor = vec4(ambient + diffuse, 1.0);
+```
+
 ### 단계 3 - 정반사
 
+![단계 3](images/step3.png)
+
+```glsl
+vec3 R = reflect(-L, N);
+vec3 specular = pow(max(dot(R, V), 0.0), uShininess) * uLightColor * 0.5;
+fragColor = vec4(ambient + diffuse + specular, 1.0);
+```
+
+
+### 단계 4 - 거리 감쇠를 넣는다. (point 광원)
+
+![단계 4](images/step4.png)
+
+```glsl
+float d   = length(uLightPos - vWorldPos);
+float att = 1.0 / (1.0 + 0.02 * d * d);
+fragColor = vec4(ambient + (diffuse + specular) * att, 1.0);
+```
+
+### 단계 5 - 법선 행렬로 교체
+
+```glsl
+// 바꾸기 전
+vNormal = mat3(uModel) * aNormal;
+// 바꾼 뒤
+vNormal = uNormalMat * aNormal;
+```
+![단계 5-1](images/step5-1.png)
+![단계 5-2](images/step5-2.png)
+
+
+#### `mat3(uModel)` 의 문제
+
+`mat3(uModel)` 은 모델 행렬의 스케일을 법선에도 그대로 적용한다. 세로로 늘린 물체에서는 법선도 세로로 같이 늘어나서 표면과 수직이 아니게 된다.
+예를 들어 x 를 2배로 늘리면 접선 (-1, 1) 은 (-2, 1) 이 되고, 법선 (1, 1) 을 모델 행렬로 바꾸면 (2, 1) 이 되어 내적이 -3 으로 수직이 아니다.
+법선 행렬(역전치)을 쓰면 법선은 x 가 1/2 배가 되어 (0.5, 1) 이 되고, 내적이 0 으로 수직이 유지된다.
+그래서 `mat3(uModel)` 캡처는 늘린 모양과 상관없이 구의 음영을 그대로 세로로 늘린 것처럼 하이라이트가 동그랗게 맺힌다.
+
+### 발견한 문제 — 광원 반대쪽이 밝아짐
+
+`uNormalMat` 으로 바꿨는데 오히려 광원 반대쪽이 밝아졌다.(5-1 캡처) 작은행성처럼 균등 스케일인 물체도 빛을 등진 쪽이 밝았다.
+
+원인을 ai와 함께 찾아보니 시작 파일의 `Mat4.normalFromMat4()` 가 주석과 달리 역행렬까지만 계산하고 전치를 하지 않았다.
+
+
+#### 수정
+
+WebGL2 의 `uniformMatrix3fv` 두 번째 인자를 `true` 로 주면 행렬을 넘기면서 전치한다. 이것으로 역행렬이 역전치가 된다.
+
+```js
+// 전
+gl.uniformMatrix3fv(U.uNormalMat, false, Mat4.normalFromMat4(model));
+// 후
+gl.uniformMatrix3fv(U.uNormalMat, true, Mat4.normalFromMat4(model));
+```
+
+수정 후 법선은 모델 행렬과 같은 방향으로 회전하고, 늘린 표면의 접선과의 내적도 0 이 되어 수직이 유지된다. 오른쪽 캡처에서 광원 쪽이 밝고, 세로로 늘린 모양에 맞게 원기둥처럼 세로 띠 모양의 음영이 생긴다.
+![단계 5](images/step5-3.png)
+
+### 단계 6- 광원 종류 바꿔보기
+
+![단계 6](images/step6.png)
+point에서 directional로 바꾼 사진이다.
+
+```glsl
+// point: 픽셀마다 광원 위치를 향하는 방향이 다르다
+vec3 L = normalize(uLightPos - vWorldPos);
+// directional: 모든 픽셀에서 같은 방향
+vec3 L = normalize(vec3(0.4, 0.8, 0.5));
+```
+
+point 광원은 위치가 있어서 픽셀마다 광원을 향하는 방향 L 이 다르다. 그래서 광원이 돌면 행성의 밝은 쪽도 따라 돌고, 바닥은 광원 바로 아래 근처만 밝고 멀어질수록 어두워진다.
+directional 광원은 위치 없이 방향만 있어서, 아주 멀리 있는 태양처럼 모든 픽셀이 같은 방향에서 빛을 받는다. 그래서 캡처에서 행성과 달의 밝은 면이 모두 같은 방향을 향하고, 바닥은 법선이 모두 위쪽으로 같아 N·L 이 어디서나 같으므로 광원 근처만 밝던 부분 없이 전체가 고르게 밝다.
+또한 L 이 고정되어 있으므로 광원 표시 구가 움직여도 밝은 면의 방향은 바뀌지 않는다.
