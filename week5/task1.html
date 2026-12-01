@@ -122,15 +122,28 @@ void main() {
   }
 
   vec3 N = normalize(vNormal);                    // 표면이 향하는 방향
-  vec3 L = normalize(vec3(0.4, 0.8, 0.5));
   vec3 V = normalize(uViewPos  - vWorldPos);      // 눈 쪽 방향
+
+  // ★ 단계 6 — 광원 종류: 달라지는 것은 L 과 감쇠 att 뿐이다
+  // [directional] 방향만 있고 위치가 없다 → 모든 픽셀에서 같은 L, 감쇠 없음
+  // vec3  L   = normalize(vec3(0.4, 0.8, 0.5));
+  // float att = 1.0;
+
+  // [spot] point 처럼 위치가 있고 거리 감쇠도 있지만, 원뿔 바깥은 잘라낸다
+  float d   = length(uLightPos - vWorldPos);           // 광원까지 거리
+  vec3  L   = (uLightPos - vWorldPos) / d;              // 표면 → 광원 방향
+  float att = 1.0 / (1.0 + 0.02 * d * d);               // 거리 감쇠 (point 와 같음)
+  vec3  spotDir  = normalize(vec3(0.0, 1.6, 0.0) - uLightPos); // 원뿔 축: 광원 → 행성 중심
+  float cosInner = cos(radians(8.0));                   // 이 각도 안은 100%
+  float cosOuter = cos(radians(12.0));                  // 이 각도 밖은 0%
+  float c = dot(-L, spotDir);                           // 원뿔 축과 이루는 각의 cos
+  att *= clamp((c - cosOuter) / (cosInner - cosOuter), 0.0, 1.0); // 경계를 부드럽게 자름
+
   vec3 diffuse = max(dot(N, L), 0.0) * uBaseColor * uLightColor; //1단계
   vec3 ambient = 0.08 * uBaseColor; //2단계
   vec3 R = reflect(-L, N);
   vec3 specular = pow(max(dot(R, V), 0.0), uShininess) * uLightColor * 0.5; //3단계
-  float d = length(uLightPos - vWorldPos);
-  float att = 1.0 / (1.0 + 0.02 * d * d);
-  
+
   // ──────────────────────────────────────────────────────────────────────
   //  ★ 단계 1~4 — 아래에 세 항을 하나씩 더해 갑니다.
   //
@@ -145,7 +158,7 @@ void main() {
   //  처럼 바꿉니다.
   // ──────────────────────────────────────────────────────────────────────
 
-  fragColor = vec4(ambient + (diffuse + specular) * att, 1.0); 
+  fragColor = vec4(ambient + (diffuse + specular) * att, 1.0);   // ambient 에는 att 를 곱하지 않는다
 }
 `;
 

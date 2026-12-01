@@ -78,7 +78,12 @@ vNormal = mat3(uModel) * aNormal;
 vNormal = uNormalMat * aNormal;
 ```
 ![단계 5-1](images/step5-1.png)
+
+5-1: `uNormalMat` 사용 (시작 파일의 `normalFromMat4` 그대로, 전치 없음)
+
 ![단계 5-2](images/step5-2.png)
+
+5-2: `mat3(uModel)` 사용
 
 
 #### `mat3(uModel)` 의 문제
@@ -106,8 +111,10 @@ gl.uniformMatrix3fv(U.uNormalMat, false, Mat4.normalFromMat4(model));
 gl.uniformMatrix3fv(U.uNormalMat, true, Mat4.normalFromMat4(model));
 ```
 
-수정 후 법선은 모델 행렬과 같은 방향으로 회전하고, 늘린 표면의 접선과의 내적도 0 이 되어 수직이 유지된다. 오른쪽 캡처에서 광원 쪽이 밝고, 세로로 늘린 모양에 맞게 원기둥처럼 세로 띠 모양의 음영이 생긴다.
+수정 후 법선은 모델 행렬과 같은 방향으로 회전하고, 늘린 표면의 접선과의 내적도 0 이 되어 수직이 유지된다. step5-3 캡처에서 광원 쪽이 밝고, 세로로 늘린 모양에 맞게 원기둥처럼 세로 띠 모양의 음영이 생긴다.
 ![단계 5](images/step5-3.png)
+
+5-3: `uNormalMat` 사용 (`uniformMatrix3fv` 의 전치 인자를 `true` 로 수정한 뒤)
 
 ### 단계 6- 광원 종류 바꿔보기
 
@@ -120,7 +127,19 @@ vec3 L = normalize(uLightPos - vWorldPos);
 // directional: 모든 픽셀에서 같은 방향
 vec3 L = normalize(vec3(0.4, 0.8, 0.5));
 ```
+point는 위치가 있어서 픽셀마다 L이 다르지만, directional은 방향만 있어서 모든 픽셀이 같은 방향에서 빛을 받는다. 그래서 행성과 달의 밝은 면이 같은 방향을 향하고, 바닥은 광원 근처만 밝던 부분 없이 전체가 고르게 밝다.
+![단계 6-2](images/step6-2.png)
 
-point 광원은 위치가 있어서 픽셀마다 광원을 향하는 방향 L 이 다르다. 그래서 광원이 돌면 행성의 밝은 쪽도 따라 돌고, 바닥은 광원 바로 아래 근처만 밝고 멀어질수록 어두워진다.
-directional 광원은 위치 없이 방향만 있어서, 아주 멀리 있는 태양처럼 모든 픽셀이 같은 방향에서 빛을 받는다. 그래서 캡처에서 행성과 달의 밝은 면이 모두 같은 방향을 향하고, 바닥은 법선이 모두 위쪽으로 같아 N·L 이 어디서나 같으므로 광원 근처만 밝던 부분 없이 전체가 고르게 밝다.
-또한 L 이 고정되어 있으므로 광원 표시 구가 움직여도 밝은 면의 방향은 바뀌지 않는다.
+spot은 point에 원뿔 범위를 더한 광원이다. 원뿔 안(8° 이내)에만 빛이 닿아서 행성 가운데만 둥글게 밝고, 원뿔 밖의 달은 어둡다. 8°~12° 사이에서 서서히 줄여서 경계가 부드럽다.
+
+```glsl
+// [spot] point 처럼 위치가 있고 거리 감쇠도 있지만, 원뿔 바깥은 잘라낸다
+  float d   = length(uLightPos - vWorldPos);           // 광원까지 거리
+  vec3  L   = (uLightPos - vWorldPos) / d;              // 표면 → 광원 방향
+  float att = 1.0 / (1.0 + 0.02 * d * d);               // 거리 감쇠 (point 와 같음)
+  vec3  spotDir  = normalize(vec3(0.0, 1.6, 0.0) - uLightPos); // 원뿔 축: 광원 → 행성 중심
+  float cosInner = cos(radians(8.0));                   // 이 각도 안은 100%
+  float cosOuter = cos(radians(12.0));                  // 이 각도 밖은 0%
+  float c = dot(-L, spotDir);                           // 원뿔 축과 이루는 각의 cos
+  att *= clamp((c - cosOuter) / (cosInner - cosOuter), 0.0, 1.0); // 경계를 부드럽게 자름
+```
