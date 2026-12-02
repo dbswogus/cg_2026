@@ -1,0 +1,464 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>숲속 캠프파이어의 밤</title> <!-- [변경] 실습 장면 이름을 반영한다 -->
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #080d20; } /* [변경] 남색 밤 배경을 지정한다 */
+  canvas { display: block; width: 100vw; height: 100vh; touch-action: none; }
+  #hint { position: fixed; left: 12px; bottom: 12px; margin: 0;
+          color: #9fb0c8; font: 12px/1.6 ui-monospace, Menlo, Consolas, monospace; }
+  /* [추가] 광원 종류와 켜짐 상태를 왼쪽 위에 보여준다. */
+  #hud { position: fixed; left: 12px; top: 12px; margin: 0; padding: 10px 13px;
+         border: 1px solid rgba(255,255,255,.14); border-radius: 6px;
+         background: rgba(8,12,20,.78); color: #cfdcef;
+         font: 12px/1.75 ui-monospace, Menlo, Consolas, monospace; }
+  #hud .off { opacity: .4; text-decoration: line-through; }
+</style>
+</head>
+<body>
+<canvas id="glcanvas"></canvas>
+<p id="hint">드래그 = 시점 회전 · 휠 = 확대/축소</p>
+<!-- [추가] 키보드로 토글되는 광원 상태를 표시할 영역이다. -->
+<div id="hud"></div>
+
+<script>
+/* ============================================================================
+   숲속 캠프파이어의 밤 장면
+     · 주황색 모닥불, 약한 푸른 달빛, 흰색 손전등으로 조명한다.
+     · 회색 바위와 금속 랜턴, 어두운 초록 바닥을 배치한다.
+     · 숫자 키 1, 2, 3으로 각 광원을 켜고 끌 수 있다.
+   ============================================================================ */
+'use strict';
+
+/* ══════════════════════════════════════════════════════════════════════════
+   1. 메시 만들기 — 위치 · 법선 · 인덱스
+   ══════════════════════════════════════════════════════════════════════════ */
+
+// 구: 위도 seg 단계 × 경도 seg*2 단계로 잘라 삼각형을 만든다.
+// 구의 법선은 중심에서 표면으로 향하는 방향과 같으므로 위치를 정규화하면 끝난다.
+function makeSphere(seg) {
+  const positions = [], normals = [], indices = [];
+  for (let i = 0; i <= seg; i++) {
+    const phi = Math.PI * i / seg;                 // 0(북극) ~ π(남극)
+    for (let j = 0; j <= seg * 2; j++) {
+      const th = 2 * Math.PI * j / (seg * 2);
+      const x = Math.sin(phi) * Math.cos(th);
+      const y = Math.cos(phi);
+      const z = Math.sin(phi) * Math.sin(th);
+      positions.push(x, y, z);
+      normals.push(x, y, z);                       // 반지름 1 이므로 위치 = 법선
+    }
+  }
+  const W = seg * 2 + 1;
+  for (let i = 0; i < seg; i++) {
+    for (let j = 0; j < seg * 2; j++) {
+      const a = i * W + j, b = a + W;
+      indices.push(a, b, a + 1, a + 1, b, b + 1);
+    }
+  }
+  return { positions: new Float32Array(positions),
+           normals:   new Float32Array(normals),
+           indices:   new Uint16Array(indices) };
+}
+
+// 바닥: y = 0 평면. 법선은 전부 위쪽 (0,1,0).
+function makePlane(size) {
+  const s = size / 2;
+  return {
+    positions: new Float32Array([-s,0,-s,  s,0,-s,  s,0,s,  -s,0,s]),
+    normals:   new Float32Array([ 0,1,0,   0,1,0,   0,1,0,   0,1,0 ]),
+    indices:   new Uint16Array([0, 1, 2, 0, 2, 3]),
+  };
+}
+
+/* ══════════════════════════════════════════════════════════════════════════
+   2. 버텍스 셰이더
+   ══════════════════════════════════════════════════════════════════════════ */
+const VS_SOURCE = `#version 300 es
+
+layout(location=0) in vec3 aPos;
+layout(location=1) in vec3 aNormal;
+
+uniform mat4 uModel, uView, uProj;
+uniform mat3 uNormalMat;              // 모델 변환에 맞게 법선을 바꾼다
+
+out vec3 vWorldPos;                   // 이 픽셀이 세계 어디에 있는가
+out vec3 vNormal;                     // 이 픽셀의 표면이 어디를 향하는가
+
+void main() {
+  vec4 world = uModel * vec4(aPos, 1.0);
+  vWorldPos  = world.xyz;
+
+  vNormal = uNormalMat * aNormal;     // 역전치 법선 행렬로 세계 공간 법선을 계산한다
+
+  gl_Position = uProj * uView * world;
+}
+`;
+
+/* ══════════════════════════════════════════════════════════════════════════
+   3. 프래그먼트 셰이더 — 여기가 이번 주의 주무대입니다
+   ══════════════════════════════════════════════════════════════════════════ */
+const FS_SOURCE = `#version 300 es
+precision highp float;
+
+in vec3 vWorldPos;
+in vec3 vNormal;
+
+uniform vec3  uBaseColor;             // 물체 자체의 색 (반사 특성)
+uniform int   uLightType[3];          // [변경] 세 광원의 종류를 배열로 전달한다: 0 point, 1 directional, 2 spot
+uniform vec3  uLightPos[3];           // [변경] 세 광원의 세계 좌표를 배열로 전달한다
+uniform vec3  uLightDir[3];           // [변경] 세 광원의 진행 방향을 배열로 전달한다
+uniform vec3  uLightColor[3];         // [변경] 세 광원의 색을 배열로 전달한다
+uniform int   uLightOn[3];            // [변경] 세 광원의 켜짐 여부를 배열로 전달한다
+uniform vec3  uViewPos;               // 카메라의 세계 좌표
+uniform float uTime;                  // [추가] 시간에 따라 모닥불 밝기를 깜빡이게 한다
+uniform float uShininess;
+uniform bool  uEmissive;              // 태양처럼 스스로 빛나는 물체인가
+
+out vec4 fragColor;
+
+// [추가] 광원 하나가 만드는 확산광과 정반사광을 계산한다
+vec3 shadeLight(vec3 N, vec3 V, vec3 L, vec3 lightColor, float attenuation) {
+  float nDotL = dot(N, L);                                  // 법선과 광원 방향의 내적을 구한다
+  if (nDotL <= 0.0) return vec3(0.0);                       // 빛을 등진 면의 확산광과 정반사광을 모두 끈다
+  vec3 R = reflect(-L, N);                                  // 입사광 반대 방향을 법선에 반사한다
+  float specular = pow(max(dot(R, V), 0.0), uShininess);     // 시선 방향과 반사 방향으로 하이라이트를 구한다
+  vec3 diffuse = nDotL * uBaseColor;                        // 물체 색에 비례한 확산광을 계산한다
+  return (diffuse + vec3(specular * 0.5)) * lightColor * attenuation; // 광원 색과 감쇠를 적용한다
+}
+
+void main() {
+  if (uEmissive) {                    // 광원 자신은 조명 계산을 하지 않는다
+    fragColor = vec4(uBaseColor, 1.0);
+    return;
+  }
+
+  vec3 N = normalize(vNormal);                                  // 표면이 향하는 세계 공간 방향을 정규화한다
+  vec3 V = normalize(uViewPos - vWorldPos);                      // 표면에서 카메라로 향하는 방향을 구한다
+  vec3 color = 0.08 * uBaseColor;                                // 환경광은 모든 광원에 대해 한 번만 더한다
+
+  for (int i = 0; i < 3; i++) {                                  // 세 광원을 차례로 검사한다
+    if (uLightOn[i] == 0) continue;                              // 꺼진 광원은 조명 계산에서 제외한다
+    vec3 L;                                                       // 표면에서 광원으로 향하는 방향을 저장한다
+    float attenuation = 1.0;                                     // 기본 감쇠값을 설정한다
+
+    if (uLightType[i] == 0) {                                    // 종류 0은 위치가 있는 점 광원이다
+      vec3 toLight = uLightPos[i] - vWorldPos;                   // 표면에서 광원 위치로 향하는 벡터를 구한다
+      float distanceToLight = length(toLight);                   // 광원까지의 거리를 구한다
+      L = toLight / max(distanceToLight, 0.0001);                // 거리가 0에 가까워도 안전하게 방향을 정규화한다
+      attenuation = 1.0 / (1.0 + 0.02 * distanceToLight * distanceToLight); // 거리에 따라 점 광원을 감쇠한다
+      float flicker = 0.94 + 0.04 * sin(uTime * 7.0) + 0.02 * sin(uTime * 17.0); // [추가] 두 주기의 작은 변화로 불빛을 흔든다
+      attenuation *= flicker;                                   // [추가] 모닥불 밝기에만 미세한 깜빡임을 적용한다
+    } else if (uLightType[i] == 1) {                             // 종류 1은 방향만 있는 평행 광원이다
+      L = normalize(-uLightDir[i]);                              // 광선 진행 방향을 뒤집어 표면에서 광원 쪽을 구한다
+      attenuation = 0.28;                                        // [변경] 달빛을 약하게 비추도록 세기를 낮춘다
+    } else {                                                      // 종류 2는 원뿔 범위를 가진 스포트 광원이다
+      vec3 toLight = uLightPos[i] - vWorldPos;                   // 표면에서 스포트 광원 위치로 향하는 벡터를 구한다
+      float distanceToLight = length(toLight);                   // 스포트 광원까지의 거리를 구한다
+      L = toLight / max(distanceToLight, 0.0001);                // 광원 방향을 정규화한다
+      attenuation = 1.0 / (1.0 + 0.05 * distanceToLight * distanceToLight); // 거리에 따라 스포트 광원을 감쇠한다
+      float cone = dot(-L, normalize(uLightDir[i]));              // 광원 축과 표면 방향의 각도를 구한다
+      float cosInner = cos(radians(10.0));                       // [변경] 손전등 원뿔의 안쪽 경계를 10도로 설정한다
+      float cosOuter = cos(radians(15.0));                       // [변경] 손전등 원뿔의 바깥쪽 경계를 15도로 설정한다
+      attenuation *= clamp((cone - cosOuter) / (cosInner - cosOuter), 0.0, 1.0); // 원뿔 바깥쪽 빛을 부드럽게 줄인다
+    }                                                            // 광원 종류별 방향과 감쇠 계산을 마친다
+
+    color += shadeLight(N, V, L, uLightColor[i], attenuation);  // 해당 광원의 확산광과 정반사광을 누적한다
+  }                                                              // 세 광원 처리를 마친다
+
+  fragColor = vec4(color, 1.0);                                  // 누적한 최종 조명 색을 출력한다
+}
+`;
+
+/* ══════════════════════════════════════════════════════════════════════════
+   4. 4×4 행렬 도구 (열 우선)
+   ══════════════════════════════════════════════════════════════════════════ */
+const Mat4 = {
+  identity: function () {
+    return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);
+  },
+  multiply: function (a, b) {                     // a * b
+    const o = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        let s = 0;
+        for (let k = 0; k < 4; k++) s += a[k * 4 + r] * b[c * 4 + k];
+        o[c * 4 + r] = s;
+      }
+    }
+    return o;
+  },
+  translate: function (x, y, z) {
+    const m = Mat4.identity(); m[12] = x; m[13] = y; m[14] = z; return m;
+  },
+  scale: function (x, y, z) {
+    const m = Mat4.identity(); m[0] = x; m[5] = y; m[10] = z; return m;
+  },
+  rotateY: function (r) {
+    const m = Mat4.identity(), c = Math.cos(r), s = Math.sin(r);
+    m[0] = c; m[2] = -s; m[8] = s; m[10] = c; return m;
+  },
+  perspective: function (fovy, aspect, near, far) {
+    const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far);
+    return new Float32Array([f / aspect,0,0,0, 0,f,0,0,
+                             0,0,(far + near) * nf,-1, 0,0,2 * far * near * nf,0]);
+  },
+  lookAt: function (eye, center, up) {
+    let zx = eye[0]-center[0], zy = eye[1]-center[1], zz = eye[2]-center[2];
+    const zl = Math.hypot(zx, zy, zz) || 1; zx/=zl; zy/=zl; zz/=zl;
+    let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+    const xl = Math.hypot(xx, xy, xz) || 1; xx/=xl; xy/=xl; xz/=xl;
+    const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+    return new Float32Array([
+      xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0,
+      -(xx*eye[0]+xy*eye[1]+xz*eye[2]),
+      -(yx*eye[0]+yy*eye[1]+yz*eye[2]),
+      -(zx*eye[0]+zy*eye[1]+zz*eye[2]), 1]);
+  },
+  // 법선 행렬 = transpose(inverse(model)) 의 좌상단 3×3
+  normalFromMat4: function (m) {
+    const a00=m[0],a01=m[1],a02=m[2], a10=m[4],a11=m[5],a12=m[6],
+          a20=m[8],a21=m[9],a22=m[10];
+    const b01 =  a22*a11 - a12*a21, b11 = -a22*a10 + a12*a20, b21 = a21*a10 - a11*a20;
+    let det = a00*b01 + a01*b11 + a02*b21;
+    if (!det) return new Float32Array([1,0,0, 0,1,0, 0,0,1]);
+    det = 1 / det;
+    return new Float32Array([
+      b01*det, (-a22*a01 + a02*a21)*det, ( a12*a01 - a02*a11)*det,
+      b11*det, ( a22*a00 - a02*a20)*det, (-a12*a00 + a02*a10)*det,
+      b21*det, (-a21*a00 + a01*a20)*det, ( a11*a00 - a01*a10)*det]);
+  },
+};
+
+/* ══════════════════════════════════════════════════════════════════════════
+   5. WebGL 준비
+   ══════════════════════════════════════════════════════════════════════════ */
+const canvas = document.getElementById('glcanvas');
+const gl = canvas.getContext('webgl2');
+if (!gl) {
+  document.body.innerHTML =
+    '<p style="color:#fff;font:16px sans-serif;padding:2rem">' +
+    'WebGL2 를 사용할 수 없습니다. 최신 Chrome 또는 Edge 로 열어 주세요.</p>';
+  throw new Error('no webgl2');
+}
+
+function compileShader(type, source) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, source);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+    const kind = (type === gl.VERTEX_SHADER) ? '버텍스' : '프래그먼트';
+    throw new Error(kind + ' 셰이더 오류\n' + gl.getShaderInfoLog(s));
+  }
+  return s;
+}
+function createProgram(vsSource, fsSource) {
+  const p = gl.createProgram();
+  gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(p);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+    throw new Error('링크 오류\n' + gl.getProgramInfoLog(p));
+  }
+  return p;
+}
+const program = createProgram(VS_SOURCE, FS_SOURCE);
+
+// uniform 의 위치를 이름으로 한 번만 찾아 둔다
+const U = {};
+// [변경] 세 광원 배열의 첫 요소와 깜빡임 시간 uniform 위치를 추가로 찾는다.
+['uModel','uView','uProj','uNormalMat','uBaseColor','uLightType[0]','uLightPos[0]',
+ 'uLightDir[0]','uLightColor[0]','uLightOn[0]','uViewPos','uTime','uShininess','uEmissive'].forEach(function (n) {
+  U[n] = gl.getUniformLocation(program, n);
+});
+
+function createMesh(mesh) {
+  const vao = gl.createVertexArray();
+  gl.bindVertexArray(vao);
+  function attribute(data, location, size) {
+    const buf = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(location);
+    gl.vertexAttribPointer(location, size, gl.FLOAT, false, 0, 0);
+  }
+  attribute(mesh.positions, 0, 3);      // location 0 ← aPos
+  attribute(mesh.normals,   1, 3);      // location 1 ← aNormal
+  const ibo = gl.createBuffer();
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ibo);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, mesh.indices, gl.STATIC_DRAW);
+  gl.bindVertexArray(null);
+  return { vao: vao, count: mesh.indices.length };
+}
+
+const sphere = createMesh(makeSphere(32));
+const plane  = createMesh(makePlane(16));
+
+gl.enable(gl.DEPTH_TEST);
+
+/* ══════════════════════════════════════════════════════════════════════════
+   6. 마우스로 도는 카메라
+   ══════════════════════════════════════════════════════════════════════════ */
+const cam = { yaw: 0.6, pitch: 0.38, dist: 10 };
+let dragging = false, lastX = 0, lastY = 0;
+
+canvas.addEventListener('pointerdown', function (e) {
+  dragging = true; lastX = e.clientX; lastY = e.clientY;
+  canvas.setPointerCapture(e.pointerId);
+});
+canvas.addEventListener('pointermove', function (e) {
+  if (!dragging) return;
+  cam.yaw   += (e.clientX - lastX) * 0.008;
+  cam.pitch += (e.clientY - lastY) * 0.006;
+  cam.pitch  = Math.max(-1.3, Math.min(1.4, cam.pitch));
+  lastX = e.clientX; lastY = e.clientY;
+});
+canvas.addEventListener('pointerup', function (e) {
+  dragging = false; canvas.releasePointerCapture(e.pointerId);
+});
+canvas.addEventListener('wheel', function (e) {
+  e.preventDefault();
+  cam.dist = Math.max(3, Math.min(40, cam.dist * (1 + e.deltaY * 0.001)));
+}, { passive: false });
+
+// [추가] 광원별 켜짐 상태를 저장하고 숫자 키와 HUD로 조작한다.
+const lightOn = [true, true, true]; // 세 광원을 처음에는 모두 켠 상태로 시작한다
+const hud = document.getElementById('hud'); // 광원 상태를 표시할 화면 요소를 가져온다
+window.addEventListener('keydown', function (e) { // 키보드 입력으로 광원 상태를 바꾼다
+  const index = Number(e.key) - 1; // 숫자 키 1, 2, 3을 배열 인덱스 0, 1, 2로 바꾼다
+  if (index >= 0 && index < 3 && String(index + 1) === e.key) { // 지정된 숫자 키인지 확인한다
+    lightOn[index] = !lightOn[index]; // 해당 광원의 켜짐 상태를 반전한다
+    paintHud(); // 바뀐 광원 상태를 화면에 즉시 표시한다
+  } // 숫자 키 처리 조건을 마친다
+}); // 키보드 이벤트 등록을 마친다
+function paintHud() { // 켜짐 상태와 광원 종류를 화면 왼쪽 위에 그린다
+  const names = ['모닥불 · point', '달빛 · directional', '손전등 · spot']; // [변경] 캠프파이어 장면에 맞는 광원 이름을 표시한다
+  hud.innerHTML = '<strong>광원 상태</strong><br>' + names.map(function (name, i) { // 상태 표시 행을 만든다
+    return '<div class="' + (lightOn[i] ? 'on' : 'off') + '">' + (i + 1) + ': ' + name + ' — ' +
+      (lightOn[i] ? '켜짐' : '꺼짐') + '</div>'; // 켜짐 여부를 한국어로 표시한다
+  }).join('') + '<div>숫자 키 1·2·3: 광원 켜기/끄기</div>'; // 조작 방법을 덧붙인다
+} // 상태 표시 함수를 마친다
+paintHud(); // 첫 화면에도 광원 상태를 표시한다
+
+/* ══════════════════════════════════════════════════════════════════════════
+   7. 매 프레임 그린다
+   ══════════════════════════════════════════════════════════════════════════ */
+const startTime = performance.now();
+
+// 물체 하나를 그리는 함수. 모델 행렬과 재질만 바꿔 여러 번 부른다.
+function draw(mesh, model, color, shininess, emissive) {
+  gl.uniformMatrix4fv(U.uModel, false, model);
+  gl.uniformMatrix3fv(U.uNormalMat, true, Mat4.normalFromMat4(model));
+  gl.uniform3fv(U.uBaseColor, color);
+  gl.uniform1f(U.uShininess, shininess);
+  gl.uniform1i(U.uEmissive, emissive ? 1 : 0);
+  gl.bindVertexArray(mesh.vao);
+  gl.drawElements(gl.TRIANGLES, mesh.count, gl.UNSIGNED_SHORT, 0);
+}
+
+function render() {
+  const dpr = window.devicePixelRatio || 1;
+  const w = Math.floor(canvas.clientWidth * dpr);
+  const h = Math.floor(canvas.clientHeight * dpr);
+  if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
+  gl.viewport(0, 0, canvas.width, canvas.height);
+
+  gl.clearColor(0.012, 0.018, 0.055, 1.0); // [변경] 숲속 밤을 표현하는 어두운 남색으로 화면을 지운다
+  gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+
+  const t = (performance.now() - startTime) / 1000;
+
+  // 카메라
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch);
+  const eye = [Math.sin(cam.yaw) * cp * cam.dist,
+               sp * cam.dist + 1.0,
+               Math.cos(cam.yaw) * cp * cam.dist];
+  const view = Mat4.lookAt(eye, [0, 0.8, 0], [0, 1, 0]);
+  const proj = Mat4.perspective(Math.PI / 4, canvas.width / canvas.height, 0.1, 200);
+
+  // 세 광원의 위치와 방향은 모두 월드 좌표로 지정한다.
+  const pointPos = [0.0, 0.72, 0.0]; // [변경] 모닥불 광원을 바닥 가운데에서 조금 위에 둔다
+  const moonAngle = t * 0.08; // [추가] 달빛의 공전 각도를 시간에 따라 천천히 증가시킨다
+  const moonPos = [Math.cos(moonAngle) * 6.0, 5.8, Math.sin(moonAngle) * 6.0]; // [추가] 달을 장면 위쪽에서 원형 궤도로 움직인다
+  const moonTarget = [0.0, 0.5, 0.0]; // [추가] 달빛이 장면 중심 쪽을 향하도록 목표점을 둔다
+  const directionalDir = [moonTarget[0] - moonPos[0], moonTarget[1] - moonPos[1], moonTarget[2] - moonPos[2]]; // [추가] 공전 위치에 맞춰 광선 방향을 갱신한다
+  const spotPos = [4.5, 2.8, 2.2]; // [변경] 손전등을 장면 한쪽 위에 둔다
+  const spotTarget = [2.5, 0.8, 1.2]; // [변경] 손전등이 한쪽에 놓인 랜턴을 비추게 한다
+  const spotDir = [spotTarget[0] - spotPos[0], spotTarget[1] - spotPos[1], spotTarget[2] - spotPos[2]]; // 원뿔 중심 방향
+
+  gl.useProgram(program);                       // ← uniform 을 넣기 전에 반드시 먼저!
+  gl.uniformMatrix4fv(U.uView, false, view);
+  gl.uniformMatrix4fv(U.uProj, false, proj);
+  gl.uniform1iv(U['uLightType[0]'], new Int32Array([0, 1, 2])); // 종류를 point, directional, spot 순서로 전달한다
+  gl.uniform3fv(U['uLightPos[0]'], new Float32Array(pointPos.concat(moonPos, spotPos))); // [변경] 공전하는 달 위치를 포함한 세 광원의 월드 좌표를 전달한다
+  gl.uniform3fv(U['uLightDir[0]'], new Float32Array([0, 0, 0].concat(directionalDir, spotDir))); // 세 광원의 월드 방향 배열을 전달한다
+  gl.uniform3fv(U['uLightColor[0]'], new Float32Array([1.0, 0.55, 0.2, 0.35, 0.45, 0.7, 1.0, 1.0, 1.0])); // [변경] 주황 모닥불, 푸른 달빛, 흰 손전등 색을 전달한다
+  gl.uniform1iv(U['uLightOn[0]'], new Int32Array(lightOn.map(function (enabled) { return enabled ? 1 : 0; }))); // 켜짐 상태 배열을 셰이더에 전달한다
+  gl.uniform3fv(U.uViewPos, eye);
+  gl.uniform1f(U.uTime, t); // [추가] 경과 시간을 셰이더에 전달해 모닥불을 깜빡이게 한다
+
+  // [변경] 어두운 초록 바닥과 shininess 4로 숲의 밤과 풀의 무광 질감을 표현한다.
+  draw(plane, Mat4.identity(), [0.035, 0.09, 0.045], 4, false);
+
+  // [추가] 다섯 바위를 모닥불 둘레에 놓고 회색과 shininess 6으로 거친 돌 표면을 표현한다.
+  const rocks = [
+    { pos: [-1.15, 0.3, -0.45], scale: [0.42, 0.29, 0.36], color: [0.32, 0.34, 0.37] }, // 뒤쪽 왼편의 중간 바위
+    { pos: [ 0.95, 0.31, -0.55], scale: [0.38, 0.3, 0.34], color: [0.39, 0.4, 0.42] }, // 뒤쪽 오른편의 밝은 바위
+    { pos: [ 1.22, 0.28,  0.45], scale: [0.43, 0.27, 0.36], color: [0.3, 0.32, 0.35] }, // 오른쪽 앞의 어두운 바위
+    { pos: [ 0.1,  0.3,  1.2], scale: [0.4, 0.28, 0.34], color: [0.36, 0.37, 0.39] }, // 앞쪽 가운데의 바위
+    { pos: [-1.15, 0.29, 0.55], scale: [0.39, 0.27, 0.35], color: [0.33, 0.35, 0.38] }, // 왼쪽 앞의 바위
+  ];
+  for (let i = 0; i < rocks.length; i++) { // 모닥불 둘레의 바위를 차례로 그린다
+    const rock = rocks[i]; // 현재 바위의 배치와 재질을 가져온다
+    let rockModel = Mat4.multiply(Mat4.translate(rock.pos[0], rock.pos[1], rock.pos[2]), Mat4.rotateY(i * 0.7)); // 바위의 위치와 회전을 설정한다
+    rockModel = Mat4.multiply(rockModel, Mat4.scale(rock.scale[0], rock.scale[1], rock.scale[2])); // 바위의 납작한 형태를 만든다
+    draw(sphere, rockModel, rock.color, 6, false); // 회색 돌 재질과 낮은 광택으로 바위를 그린다
+  } // 바위 배치를 마친다
+
+  // [추가] 어두운 갈색 통나무 두 개를 교차시키고 낮은 shininess 5로 거친 나무를 표현한다.
+  const logColor = [0.16, 0.075, 0.035]; // 나무 표면의 어두운 갈색을 정한다
+  let logA = Mat4.multiply(Mat4.translate(0, 0.16, 0), Mat4.rotateY(0.55)); // 첫 통나무를 불 아래에 비스듬히 놓는다
+  logA = Mat4.multiply(logA, Mat4.scale(0.78, 0.14, 0.16)); // 길고 낮은 통나무 모양을 만든다
+  draw(sphere, logA, logColor, 5, false); // 거친 나무 재질로 첫 통나무를 그린다
+  let logB = Mat4.multiply(Mat4.translate(0, 0.2, 0), Mat4.rotateY(-0.55)); // 두 번째 통나무를 첫 통나무와 교차시킨다
+  logB = Mat4.multiply(logB, Mat4.scale(0.68, 0.13, 0.15)); // 두 번째 통나무의 크기를 정한다
+  draw(sphere, logB, logColor, 5, false); // 같은 나무 재질로 두 번째 통나무를 그린다
+
+  // [추가] 랜턴 본체는 회청색과 shininess 96으로 금속의 선명한 반사를 표현한다.
+  let lanternBody = Mat4.multiply(Mat4.translate(2.5, 0.78, 1.2), Mat4.scale(0.31, 0.53, 0.31)); // 랜턴을 장면 한쪽에 세운다
+  draw(sphere, lanternBody, [0.34, 0.38, 0.43], 96, false); // 높은 shininess를 적용한 금속 본체를 그린다
+  let lanternGlass = Mat4.multiply(Mat4.translate(2.5, 0.82, 1.2), Mat4.scale(0.2, 0.34, 0.2)); // 본체 안쪽에 유리 부분을 둔다
+  draw(sphere, lanternGlass, [0.72, 0.62, 0.38], 24, false); // 따뜻한 유리색으로 손전등을 받는 내부를 그린다
+
+
+  // [추가] 모닥불이 켜져 있으면 불꽃을 자체발광으로, 꺼져 있으면 어두운 숯으로 그린다.
+  let flameOuter = Mat4.multiply(Mat4.translate(0, 0.62, 0), Mat4.scale(0.25, 0.48, 0.24));
+  let flameInner = Mat4.multiply(Mat4.translate(0.025, 0.48, 0.025), Mat4.scale(0.13, 0.29, 0.14));
+  if (lightOn[0]) {
+    draw(sphere, flameOuter, [1.0, 0.24, 0.035], 1, true);   // 주황빛 바깥 불꽃 (자체발광)
+    draw(sphere, flameInner, [1.0, 0.72, 0.16], 1, true);    // 노란빛 중심 불꽃 (자체발광)
+  } else {
+    let ember = Mat4.multiply(Mat4.translate(0, 0.3, 0), Mat4.scale(0.22, 0.12, 0.22));
+    draw(sphere, ember, [0.08, 0.06, 0.05], 4, false);       // 꺼진 숯: 어두운 색, 조명을 받는 일반 물체
+  }
+
+  // [변경] 각 광원을 자체발광 구체로 표시하고 달 표시는 공전 위치를 따라가게 한다.
+  const markerPositions = [pointPos, moonPos, spotPos]; // [변경] 달 표시 구체도 광원과 같은 공전 위치에 둔다
+  const markerColors = [[1.0, 0.55, 0.2], [0.35, 0.45, 0.7], [1.0, 1.0, 1.0]]; // [변경] 표시 구체에 실제 광원 색을 사용한다
+  for (let i = 0; i < markerPositions.length; i++) { // 세 광원 표시 구체를 차례로 그린다
+    if (!lightOn[i]) continue; // 꺼진 광원의 표시 구체는 숨긴다
+    const position = markerPositions[i]; // 현재 광원의 표시 위치를 가져온다
+    const markerScale = i === 0 ? [0.25, 0.48, 0.24] : [0.22, 0.22, 0.22]; // 모닥불 표시는 불꽃 모양으로 늘린다
+    const marker = Mat4.multiply(Mat4.translate(position[0], position[1], position[2]), Mat4.scale(markerScale[0], markerScale[1], markerScale[2])); // 표시 구체의 위치와 크기를 설정한다
+    draw(sphere, marker, markerColors[i], 1, true); // 자체발광으로 표시해 조명 계산을 건너뛴다
+  } // 광원 표시를 마친다
+
+  gl.bindVertexArray(null);
+  requestAnimationFrame(render);
+}
+requestAnimationFrame(render);
+</script>
+</body>
+</html>
