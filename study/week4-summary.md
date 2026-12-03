@@ -1,7 +1,7 @@
 # 4주차 요약 — 카메라와 투영
 
 출처: [4주차 강의](https://cg.catholic.ac.kr/~mgchoi/CG/weeks/week04/) · 키워드: 카메라 좌표계, 역변환, lookAt, 직교 투영, 원근 투영, 절두체, 클리핑, 원근 나눗셈
-더 자세한 설명은 [`week4-study.md`](week4-study.md), 직접 조작해 보는 예제는 [`camera-study.html`](camera-study.html)에 있습니다.
+더 자세한 설명은 [`week4-study.md`](week4-study.md), 직접 조작해 보는 예제는 [`camera-study.html`](../week4/camera-study.html)에 있습니다.
 
 > **한 줄 요약**: 카메라도 행렬이다. **뷰 행렬 V**는 "어디서 어디를 보나", **투영 행렬 P**는 "얼마나 넓게, 원근감은 어떻게"를 정한다. 최종 식은 `gl_Position = P · V · M · 위치`.
 

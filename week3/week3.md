@@ -287,7 +287,7 @@ void main() {
 
 ### 1. 결과
 
-![멜론과수박] (images/mellwater.png)
+![멜론과 수박](images/mellwater.png)
 
 장면 구성:
 - 가운데 멜론 행성: 반지름 `1.1`, 제자리에서 자전한다.
