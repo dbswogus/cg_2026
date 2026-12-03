@@ -12,7 +12,7 @@
 | ----------- | --------------------------------------------------------------------- | ------------------------------------------------------------------- |
 | 지구 반지름 | 6371 km                                                               | 위키백과                                                            |
 | 달          | 지구와의 거리384400 km 공전 주기가 27.3일                             | 위키백과                                                            |
-| 대상 위성   | Starlink-4739, 고도 471km,궤도의 경사각(각도)는 53.1590,공전 주기: 94분 | [https://orbit.ing-now.com/satellite/53792/2022-111v/starlink-4739/ |
+| 대상 위성   | Starlink-4739, 고도 471km,궤도의 경사각(각도)는 53.1590,공전 주기: 94분 | [orbit.ing-now.com](https://orbit.ing-now.com/satellite/53792/2022-111v/starlink-4739/) |
 
 ### 거리의 단위를 무엇으로 정했는가? 왜 그렇게 정했는가?
 
@@ -67,7 +67,7 @@ Rz 180을 넣고 공전을 시켜야 달이 항상 지구를 바라보았다.
 버그인것인지 인공위성에는 화살표가 보이지 않아 임의로 보기 좋은 각도로 설정해두었는데, Ry 90도로 설정하였다.
 인공위성의 크기가 가로 3.2m 세로 1.6m 두께가 0.2m라는 조사 결과가 있어서 0.0032 0.0016 0.0002로 설정하였다.
 고도가 반올림을 하였을 때 6849km에 위치하여 설정하였다. (++6842km가 맞는데 잘못 입력하였다.)
-공전 주기가 94 분이므로 360/94 =3.819도/분이고 z축을 기준으로 회전(공전)하므로 Rz(t\*3.829)를 넣으면 된다.
+공전 주기가 94 분이므로 360/94 =3.819도/분이고 z축을 기준으로 회전(공전)하므로 Rz(t\*3.819)를 넣으면 된다.
 궤도의 경사각이 53.1590이므로 Rx(53.1590)을 하면 된다.
 
 **지구**
@@ -80,7 +80,7 @@ Rz 180을 넣고 공전을 시켜야 달이 항상 지구를 바라보았다.
 
 ![Task 1 결과](images/task1.PNG)
 
-- 공유 링크: https://cg.catholic.ac.kr/~mgchoi/CG/demos/d02-transform-lab.html?d=eyJyYW5nZSI6eyJ4IjoiNDIwMDAwIiwieSI6IjQyMDAwMCIsInoiOiI0MjAwMDAifSwib2JqZWN0cyI6W3siaWQiOiJlYXJ0aCIsIm5hbWUiOiLsp4DqtawiLCJjb2xvciI6WzAuMzUsMC42LDAuOTVdLCJzdGVwcyI6W3sidHlwZSI6IlN1IiwiYXJncyI6WyI2MzcxIl19XX0seyJpZCI6Im1vb24iLCJuYW1lIjoi64usIiwiY29sb3IiOlswLjc4LDAuNzgsMC44Ml0sInN0ZXBzIjpbeyJ0eXBlIjoiVCIsImFyZ3MiOlsiMzg0NDAwIiwiMCIsIjAiXX0seyJ0eXBlIjoiUnoiLCJhcmdzIjpbIjE4MCJdfSx7InR5cGUiOiJTdSIsImFyZ3MiOlsiMTczNyJdfV19LHsiaWQiOiJzYXQiLCJuYW1lIjoi7J246rO17JyE7ISxIiwiY29sb3IiOlswLjk1LDAuNzIsMC4zNV0sInN0ZXBzIjpbeyJ0eXBlIjoiUngiLCJhcmdzIjpbIjUzLjE1OTAiXX0seyJ0eXBlIjoiUnoiLCJhcmdzIjpbInQqMy44MTkiXX0seyJ0eXBlIjoiVCIsImFyZ3MiOlsiNjg0OSIsIjAiLCIwIl19LHsidHlwZSI6IlMiLCJhcmdzIjpbIjAuMDAzMiIsIjAuMDAxNiIsIjAuMDAwMiJdfSx7InR5cGUiOiJSeSIsImFyZ3MiOlsiOTAiXX1dfV19
+- 공유 링크: https://cg.catholic.ac.kr/~mgchoi/CG/demos/d02-transform-lab.html?d=eyJyYW5nZSI6eyJ4IjoiNDIwMDAwIiwieSI6IjQyMDAwMCIsInoiOiI0MjAwMDAifSwib2JqZWN0cyI6W3siaWQiOiJlYXJ0aCIsIm5hbWUiOiLsp4DqtawiLCJjb2xvciI6WzAuMzUsMC42LDAuOTVdLCJzdGVwcyI6W3sidHlwZSI6IlN1IiwiYXJncyI6WyI2MzcxIl19XX0seyJpZCI6Im1vb24iLCJuYW1lIjoi64usIiwiY29sb3IiOlswLjc4LDAuNzgsMC44Ml0sInN0ZXBzIjpbeyJ0eXBlIjoiUnoiLCJhcmdzIjpbIjAuMDA5MSp0Il19LHsidHlwZSI6IlQiLCJhcmdzIjpbIjM4NDQwMCIsIjAiLCIwIl19LHsidHlwZSI6IlN1IiwiYXJncyI6WyIxNzM3Il19LHsidHlwZSI6IlJ6IiwiYXJncyI6WyIxODAiXX1dfSx7ImlkIjoic2F0IiwibmFtZSI6IuyduOqzteychOyEsSIsImNvbG9yIjpbMC45NSwwLjcyLDAuMzVdLCJzdGVwcyI6W3sidHlwZSI6IlJ4IiwiYXJncyI6WyI1My4xNTkwIl19LHsidHlwZSI6IlJ6IiwiYXJncyI6WyJ0KjMuODE5Il19LHsidHlwZSI6IlQiLCJhcmdzIjpbIjY4NDkiLCIwIiwiMCJdfSx7InR5cGUiOiJTIiwiYXJncyI6WyIwLjAwMzIiLCIwLjAwMTYiLCIwLjAwMDIiXX0seyJ0eXBlIjoiUnkiLCJhcmdzIjpbIjkwIl19XX1dfQ%3D%3D
 
 ## Task 2 — NDC 범위에 맞추기
 
@@ -171,8 +171,8 @@ task 1에서 비율을 맞추기 위해 추가하였다.
 
 천체의 크기와 공전 속도를 시각적으로 과장하는 방법을 사용하였다.
 지구와 달의 크기는 실제 비율보다 10배 크게 설정하고,
-인공위성은 실제 크기가 매우 작아 화면에서 형태를 확인하기 어려웠기 때문에 100,000배 확대하였다.
-100,000배 확대하더라도 다른 천체에 비해 상대적으로 작게 보였으며, 이를 통해 실제 천체 사이의 크기 차이가 매우 크다는 것을 확인할 수 있었다.
+인공위성은 실제 크기가 매우 작아 화면에서 형태를 확인하기 어려웠기 때문에 1,000,000배 확대하였다.
+1,000,000배 확대하더라도 다른 천체에 비해 상대적으로 작게 보였으며, 이를 통해 실제 천체 사이의 크기 차이가 매우 크다는 것을 확인할 수 있었다.
 또한 실제 공전 주기를 그대로 사용하면 움직임이 너무 느리기 때문에, 공전 속도는 10배 빠르게 설정하였다.
 그럼에도 달의 공전 속도는 느린 것을 볼 수 있긴 하다.
 
@@ -205,7 +205,7 @@ task 2에서 시각적으로 다르게 보이게 하기 위해 크기를 10배, 
 
 { "type": "Rx", "args": ["53.1590"] },
 
-{ "type": "Rz", "args": ["t*3.819"] },
+{ "type": "Rz", "args": ["t*38.19"] },
 
 { "type": "T","args": ["68490","0","0"]},
 
@@ -215,7 +215,7 @@ task 2에서 시각적으로 다르게 보이게 하기 위해 크기를 10배, 
 
 ]
 
-task 2에서 시각적으로 다르게 보이게 하기 위해 크기를 1000000배, 공전 속도를 10배 해줬다.
+task 2에서 시각적으로 다르게 보이게 하기 위해 크기를 1,000,000배, 공전 속도를 10배 해줬다.
 추가로 위치도 지구의 크기 증가 비율에 맞게 6849에서 68490으로 옮겨줬다
 
 **지구**
