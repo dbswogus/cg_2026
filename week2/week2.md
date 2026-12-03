@@ -78,6 +78,14 @@ Rz 180을 넣고 공전을 시켜야 달이 항상 지구를 바라보았다.
 
 지구 반지름의 크기가 6371km이기 때문이다.
 
+### 시간 t의 단위를 어떻게 정했는가?
+
+t를 1분으로 정하였다. 위성의 공전 주기(94분)와 달의 공전 주기(27.3일 = 39312분)를 모두 분 단위로 바꾸면, 한 바퀴 360도를 주기로 나눈 값이 1분에 도는 각도가 된다. 달은 360/39312 = 0.0091도/분이므로 `Rz(0.0091*t)`로 넣었다.
+
+그런데 도구에서 t는 실제 1초에 0.5씩 늘고, 20이 되면 0으로 돌아간다(`T_SPEED = 0.5`, `T_MAX = 20`). 그래서 화면에서 달은 최대 0.0091 × 20 = 0.18도만 돌고 처음으로 돌아가, 거의 멈춰 보인다.
+
+단위를 1일로 바꾸면 달은 잘 보이지만, 위성은 t 1당 5000도 넘게 돌아 너무 빨라진다. 두 공전 주기가 약 420배(39312/94) 차이 나기 때문에, 실제 비율을 지키면서 달과 위성을 함께 보기 좋게 만드는 단위는 없다. 이 문제도 Task 3에서 공전 속도를 과장한 이유 중 하나이다.
+
 ![Task 1 결과](images/task1.PNG)
 
 - 공유 링크: https://cg.catholic.ac.kr/~mgchoi/CG/demos/d02-transform-lab.html?d=eyJyYW5nZSI6eyJ4IjoiNDIwMDAwIiwieSI6IjQyMDAwMCIsInoiOiI0MjAwMDAifSwib2JqZWN0cyI6W3siaWQiOiJlYXJ0aCIsIm5hbWUiOiLsp4DqtawiLCJjb2xvciI6WzAuMzUsMC42LDAuOTVdLCJzdGVwcyI6W3sidHlwZSI6IlN1IiwiYXJncyI6WyI2MzcxIl19XX0seyJpZCI6Im1vb24iLCJuYW1lIjoi64usIiwiY29sb3IiOlswLjc4LDAuNzgsMC44Ml0sInN0ZXBzIjpbeyJ0eXBlIjoiUnoiLCJhcmdzIjpbIjAuMDA5MSp0Il19LHsidHlwZSI6IlQiLCJhcmdzIjpbIjM4NDQwMCIsIjAiLCIwIl19LHsidHlwZSI6IlN1IiwiYXJncyI6WyIxNzM3Il19LHsidHlwZSI6IlJ6IiwiYXJncyI6WyIxODAiXX1dfSx7ImlkIjoic2F0IiwibmFtZSI6IuyduOqzteychOyEsSIsImNvbG9yIjpbMC45NSwwLjcyLDAuMzVdLCJzdGVwcyI6W3sidHlwZSI6IlJ4IiwiYXJncyI6WyI1My4xNTkwIl19LHsidHlwZSI6IlJ6IiwiYXJncyI6WyJ0KjMuODE5Il19LHsidHlwZSI6IlQiLCJhcmdzIjpbIjY4NDkiLCIwIiwiMCJdfSx7InR5cGUiOiJTIiwiYXJncyI6WyIwLjAwMzIiLCIwLjAwMTYiLCIwLjAwMDIiXX0seyJ0eXBlIjoiUnkiLCJhcmdzIjpbIjkwIl19XX1dfQ%3D%3D
