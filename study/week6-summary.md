@@ -1,158 +1,324 @@
-# 6주차 요약 — PBR과 텍스처 매핑
+# 6주차 쉬운 정리 — PBR과 텍스처 매핑
 
-출처: [6주차 강의](https://cg.catholic.ac.kr/~mgchoi/CG/weeks/week06/) · 키워드: PBR, microfacet, BRDF, Fresnel, roughness, metallic, UV, mipmap, normal map, AO, environment map, multi-pass
+출처: [6주차 강의](https://cg.catholic.ac.kr/~mgchoi/CG/weeks/week06/)
 
-> **한 줄 요약**: 같은 모양을 나무·돌·금속으로 보이게 하려면 **재질 값(base color, roughness, metallic, normal)** 을 물리에 가깝게 설명하는 **PBR**을 쓰고, 그 값을 **텍스처**로 위치마다 다르게 준다.
+> **한 줄 요약**
+> 똑같은 공 모양이라도 **"무슨 재질인지 알려주는 숫자 몇 개"** 만 바꾸면 나무도, 돌도, 금속도 된다.
+> 이 숫자를 물리 법칙에 맞게 쓰는 방법이 **PBR**, 그 숫자를 "그림 파일"에 담아 위치마다 다르게 주는 방법이 **텍스처 매핑**이다.
+
+### 6주차 전체를 비유 하나로
+
+**3D 물체 = 마네킹, 텍스처 = 옷, PBR = 조명 아래에서 옷감이 어떻게 보이는지 정하는 규칙**
+
+- 마네킹(모양)은 그대로 두고, 옷(텍스처)만 갈아입히면 완전히 다른 물체처럼 보인다.
+- 같은 옷이어도 비단은 반짝이고 면은 뿌옇다. 이 "옷감의 성질"을 계산하는 규칙이 PBR이다.
 
 ---
 
-## 1. 재질을 설명하는 4가지 값
+## 0. 5주차(Phong)와 뭐가 다른가?
 
-| 값 | 정하는 것 | 화면 변화 |
+| | 5주차 Phong | 6주차 PBR |
 |---|---|---|
-| base color | 비금속의 확산색 / 금속의 반사색 | 나무의 갈색, 구리의 유색 반사 |
-| **roughness** | 표면 미세 요철의 거칠기 | 낮음 = 좁고 선명한 반사, 높음 = 넓고 흐린 반사 |
-| **metallic** | 금속(1)인가 비금속(0)인가 | 금속은 확산이 없고 반사가 색을 띰 |
-| normal | 각 지점의 조명용 방향 | 흠집·돌기 같은 명암 |
+| 비유 | **눈대중 화장** — "이 정도면 예뻐 보이네" | **사진 보정 원칙** — "실제 빛은 이렇게 움직여" |
+| 내가 정하는 값 | `kd`(확산 세기), `ks`(반사 세기), `shininess`(광택 정도) | `base color`(색), `roughness`(거칠기), `metallic`(금속 여부) |
+| 문제점 / 장점 | 조명이 바뀌면 값을 다시 맞춰야 함 | 조명이 바뀌어도 같은 값을 그대로 써도 자연스러움 |
 
-- 깨끗한 금속은 metallic 1, 나무·돌·플라스틱은 0입니다. **녹과 페인트는 금속 위에 있어도 비금속(0)** 입니다.
-- 중간값(0.5 등)은 "반짝임 세기 조절"이 아니라 경계에서 섞이는 경우에만 생깁니다.
+> PBR = **P**hysically **B**ased **R**endering, "물리 법칙에 기반한 그리기"라는 뜻.
 
-## 2. 자연현상 → 모델
+---
 
-| 관찰 | 모델 | PBR 식의 항 |
+## 1. 재질을 정하는 숫자 4개
+
+| 값 | 쉬운 뜻 | 비유 |
 |---|---|---|
-| 평평해 보여도 확대하면 작은 면들이 제각각 → 거칠수록 하이라이트가 넓음 | **미세면(microfacet)** 방향 분포 | **D** (분포) |
-| 발밑 물은 바닥이 보이고, 먼 물은 하늘이 비침 (스치는 각도일수록 반사 증가) | **프레넬(Fresnel)** | **F** (반사율) |
-| 옆 미세면이 빛이나 시선을 가림 (shadowing / masking) | 가림 | **G** (기하 감쇠, 바닥 그림자와는 다름) |
-| 받은 빛보다 더 많이 반사할 수 없음 | **에너지 보존** | 확산에 `(1−F)(1−metallic)`만 배분 |
+| **base color** (기본색) | 물체의 원래 색 | 페인트 색 |
+| **roughness** (거칠기, 0~1) | 표면이 얼마나 오돌토돌한가 | 0 = 새 거울 / 1 = 사포 |
+| **metallic** (금속도, 0 또는 1) | 금속이냐 아니냐 | 1 = 숟가락 / 0 = 나무, 플라스틱 |
+| **normal** (법선, 표면이 향하는 방향) | 각 점이 어느 쪽을 보고 있나 | 흠집·돌기의 그림자를 만드는 정보 |
 
-- **BRDF**: L 방향에서 온 빛이 V 방향으로 얼마나 나가는지를 나타내는 함수입니다. 방향별 분포라 값이 1을 넘을 수도 있습니다.
+**roughness 감 잡기**
+- 0.1 → 반짝이는 점이 **작고 선명** (새 차 보닛)
+- 0.9 → 반짝이는 점이 **넓고 흐릿** (무광 플라스틱)
 
-## 3. PBR 공식과 셰이더 (Cook-Torrance / GGX)
+**metallic 감 잡기**
+- 비금속(0): 반사광은 **흰색**, 물체 색은 표면 전체에 퍼짐 (빨간 플라스틱 공에 비친 하이라이트는 흰색)
+- 금속(1): 반사광 자체가 **물체 색** (구리는 비친 풍경도 구릿빛)
+- ⚠️ 녹·페인트는 금속 위에 있어도 **비금속(0)** 이다. 녹슨 쇠 = "금속 위에 흙먼지가 붙은 것"이라고 생각하기.
 
-$$H=\frac{L+V}{\lVert L+V\rVert},\quad f_r=\underbrace{\frac{(1-F)(1-m)\,c}{\pi}}_{\text{확산}}+\underbrace{\frac{D\,F\,G}{4(N\cdot L)(N\cdot V)}}_{\text{정반사}}$$
+---
+
+## 2. PBR이 흉내 내는 자연현상 3가지 (D, F, G)
+
+PBR 공식에는 **D, F, G** 세 글자가 나온다. 각각 자연에서 본 현상 하나씩이다.
+
+### D — 미세면 분포 (Distribution)
+- **미세면(microfacet)**: 매끈해 보이는 표면도 확대하면 **아주 작은 거울 조각 수백만 개**로 되어 있다는 가정.
+- 비유: **반짝이 풀**. 반짝이가 전부 같은 방향을 보면(매끈) 한 점만 번쩍, 제각각이면(거침) 넓게 은은하게 반짝.
+- D는 "지금 빛을 내 눈으로 튕겨줄 방향을 보고 있는 조각이 몇 개인가"를 계산한다. → **하이라이트의 크기와 모양**을 정함.
+
+### F — 프레넬 효과 (Fresnel)
+- **프레넬**: 비스듬히 볼수록 반사가 강해지는 현상.
+- 비유: **호수**. 발밑을 내려다보면 물속 바닥이 보이는데, 멀리 수평선 쪽을 보면 하늘이 거울처럼 비친다.
+- 숫자로: 플라스틱·나무 같은 비금속은 정면에서 약 **4%** 만 반사, 거의 옆에서 스치듯 보면 **60% 이상** 반사.
+- **F0**: 정면에서 봤을 때의 반사율. 비금속은 0.04, 금속은 자기 색(base color).
+
+### G — 기하 감쇠 (Geometry, 가림)
+- 오돌토돌한 표면에서는 옆 조각이 빛을 막거나(shadowing, 그림자 짐), 내 시선을 막는다(masking, 가려짐).
+- 비유: **잔디밭을 옆에서 보면** 풀잎끼리 서로 가려서 땅이 안 보이는 것.
+- ⚠️ 바닥에 생기는 "물체 그림자"와는 다르다. 아주 작은 조각들끼리 가리는 것.
+
+### 에너지 보존
+- **들어온 빛보다 많이 내보낼 수 없다.** 용돈 1만 원을 받으면 반사 + 확산 + 흡수를 다 합쳐 1만 원 이하.
+- 그래서 반사(F)에 많이 쓰면, 남은 만큼만 확산색으로 보낸다 → `(1 − F)`
+- 금속은 확산이 아예 없다 → `(1 − metallic)`
+
+### BRDF란?
+- **BRDF**(양방향 반사 분포 함수): "이 방향에서 들어온 빛이 저 방향으로 얼마나 나가나"를 알려주는 함수.
+- 비유: 표면마다 가진 **"빛 튕기기 성격표"**. 위 D·F·G를 조합한 것이 바로 이 성격표다.
+
+---
+
+## 3. 공식 — 겁먹지 말고 "블록 조립"으로 보기
+
+```
+최종 밝기 = ( 확산 부분 + 반사 부분 ) × 빛의 세기 × cos(빛 각도)
+
+확산 부분 = (1−F)(1−metallic) × 기본색 / π      ← "남은 용돈"으로 칠하는 색
+반사 부분 = D × F × G / (4 × (N·L) × (N·V))     ← 반짝이는 하이라이트
+```
+
+먼저 필요한 방향들 (5주차와 같음):
+- `N` = 표면이 보는 방향, `L` = 빛 쪽 방향, `V` = 눈 쪽 방향
+- `H` = **하프벡터(half vector)**: L과 V의 정확히 중간 방향. `H = normalize(L + V)`
+  - 비유: 공을 벽에 튕겨 친구에게 보내려면 벽이 "나와 친구 사이 가운데"를 향해야 한다. 그 방향이 H.
+
+각 블록의 식 (외울 필요 없고, "어느 줄이 D/F/G인지" 찾을 수 있으면 충분):
+
+| 블록 | 식 | 한 마디 |
+|---|---|---|
+| D (GGX) | `α = r²`, `D = α² / (π · ((N·H)²(α²−1) + 1)²)` | 거칠수록 넓게 퍼짐 |
+| F (Schlick) | `F0 = mix(0.04, 기본색, metallic)`, `F = F0 + (1−F0)(1−H·V)⁵` | 비스듬할수록 1에 가까워짐 |
+| G (Smith) | `k = (r+1)²/8`, `G1(x) = x / (x(1−k)+k)`, `G = G1(N·V)·G1(N·L)` | 가려진 만큼 깎음 |
 
 ```glsl
-const float PI = 3.14159265;                                  // 원주율
-vec3 directPBR(vec3 N, vec3 V, vec3 L, vec3 radiance,         // 법선, 눈 방향, 광원 방향, 광원 세기·색
-               vec3 baseColor, float roughness, float metallic) { // 재질 값
-  float nv = max(dot(N, V), 0.0);                             // 눈과 표면의 cos
-  float nl = max(dot(N, L), 0.0);                             // 빛과 표면의 cos (람베르트)
-  if (nv <= 0.0 || nl <= 0.0) return vec3(0.0);               // 보이지 않거나 빛이 안 닿으면 0
-  vec3 H = normalize(V + L);                                  // 하프벡터: L을 V로 반사하는 미세면의 법선
-  float r = clamp(roughness, 0.045, 1.0);                     // 0이면 수식이 발산하므로 최소값 지정
-  float a = r * r, a2 = a * a;                                // GGX는 roughness의 제곱을 씀
-  float nh = max(dot(N, H), 0.0);                             // 미세면 법선과 표면 법선의 cos
-  float d = nh * nh * (a2 - 1.0) + 1.0;                       // D 계산의 분모 일부
-  float D = a2 / max(PI * d * d, 1e-7);                       // D: H를 향한 미세면이 얼마나 많은가 (GGX)
-  vec3 F0 = mix(vec3(0.04), baseColor, metallic);             // 정면 반사율: 비금속 4%, 금속은 자기 색
-  vec3 F = F0 + (1.0 - F0) * pow(1.0 - max(dot(H, V), 0.0), 5.0); // F: Schlick 근사, 스칠수록 반사 증가
-  float k = (r + 1.0) * (r + 1.0) / 8.0;                      // G 근사용 계수 (직접광용)
-  float G = (nv / (nv*(1.0-k)+k)) * (nl / (nl*(1.0-k)+k));   // G: 눈 쪽·빛 쪽 가림 (Smith-Schlick)
-  vec3 specular = D * F * G / max(4.0 * nv * nl, 1e-6);       // 정반사 BRDF
-  vec3 kd = (1.0 - F) * (1.0 - metallic);                     // 반사하고 남은 빛만 확산으로 (금속은 확산 0)
-  return (kd * baseColor / PI + specular) * radiance * nl;    // (확산 + 정반사) × 빛 × cos
+vec3 directPBR(vec3 N, vec3 V, vec3 L, vec3 radiance,
+               vec3 baseColor, float roughness, float metallic) {
+  float nv = max(dot(N, V), 0.0);                 // 눈이 얼마나 정면에서 보나
+  float nl = max(dot(N, L), 0.0);                 // 빛이 얼마나 정면에서 오나
+  if (nv <= 0.0 || nl <= 0.0) return vec3(0.0);   // 안 보이거나 빛이 안 닿으면 깜깜
+  vec3 H = normalize(V + L);                      // 빛과 눈의 중간 방향
+
+  float r = clamp(roughness, 0.045, 1.0);         // 0이면 0으로 나누기 → 최소값 보장
+  float a2 = (r*r) * (r*r);
+  float nh = max(dot(N, H), 0.0);
+  float d = nh*nh*(a2 - 1.0) + 1.0;
+  float D = a2 / (3.14159 * d * d);               // [D] 반짝이 조각 수
+
+  vec3 F0 = mix(vec3(0.04), baseColor, metallic); // 비금속 4%, 금속은 자기 색
+  vec3 F = F0 + (1.0 - F0) * pow(1.0 - max(dot(H, V), 0.0), 5.0); // [F] 호수 효과
+
+  float k = (r + 1.0) * (r + 1.0) / 8.0;
+  float G = (nv / (nv*(1.0-k)+k)) * (nl / (nl*(1.0-k)+k));        // [G] 잔디 가림
+
+  vec3 specular = D * F * G / max(4.0 * nv * nl, 1e-6); // 반사 부분
+  vec3 kd = (1.0 - F) * (1.0 - metallic);               // 남은 용돈 (금속은 0)
+  return (kd * baseColor / 3.14159 + specular) * radiance * nl;
 }
 ```
 
-- 수치 예: 비금속의 F는 정면에서 0.04(4%)이고, 85°로 스칠 때는 약 0.65(65%)까지 올라갑니다.
+---
 
-| | Phong (5주차) | PBR (6주차) |
+## 4. 텍스처 매핑 — 3D 물체에 그림 입히기
+
+### UV 좌표
+- **UV**: 그림 파일 위의 **주소**. 왼쪽 아래 (0,0) ~ 오른쪽 위 (1,1).
+- 비유: **선물 포장지**. 상자의 각 꼭짓점에 "포장지의 이 위치를 붙여라"라고 적어두는 것.
+- 꼭짓점에만 UV를 적어 두면, 그 사이 픽셀은 GPU가 알아서 **보간**(중간값 계산)해서 그림의 해당 위치를 읽어온다.
+- 셰이더에서 읽기: `texture(그림, vUV)` → 그 위치의 색이 나온다.
+- **텍셀(texel)**: 텍스처 속 픽셀 한 칸. (화면 픽셀과 구분하려고 이름이 다름)
+
+### UV가 0~1을 벗어나면? (wrap 모드)
+| 모드 | 동작 | 비유 / 용도 |
 |---|---|---|
-| 재질 값 | kd, ks, shininess (물리적 의미 약함) | base color, roughness, metallic |
-| 각도별 반사율 | 일정 | 프레넬 F |
-| 에너지 보존 | 보장 안 함 | 확산과 정반사를 연계 |
-| 장점 | 식이 짧고 가벼움 | 조명이 바뀌어도 같은 재질 값을 재사용하기 좋음 |
+| `REPEAT` | 계속 반복 | 욕실 타일, 마룻바닥 |
+| `CLAMP_TO_EDGE` | 가장자리 색을 늘림 | 병에 붙인 라벨 한 장 |
+| `MIRRORED_REPEAT` | 뒤집어 가며 반복 | 이음새가 티 안 나게 |
 
-## 4. 텍스처 매핑
-
-- **UV** = 이미지 위의 주소(0~1)입니다. 정점에 UV를 주면 삼각형 안에서 보간되고, 픽셀마다 `texture(img, uv)`로 읽습니다. 정점보다 훨씬 촘촘한 정보를 담을 수 있습니다.
-- 범위 밖 UV 처리: `REPEAT`(반복, 타일), `CLAMP_TO_EDGE`(가장자리 유지, 라벨), `MIRRORED_REPEAT`(뒤집어 반복)
-- 해상도를 2배로 하면 메모리는 4배입니다(4096² RGBA8 = 64 MiB, 밉맵 포함 약 4/3배).
-
+### 텍스처 불러오기 (JS)
 ```js
-async function loadTexture(gl, url, isColor) {                // 이미지 파일을 GPU 텍스처로
-  const image = new Image();                                  // 브라우저 이미지 객체
-  image.src = url;                                            // 파일 경로 (file:// 말고 HTTP 서버로 실행)
-  await image.decode();                                       // 다 읽힐 때까지 기다림
-  const tex = gl.createTexture();                             // GPU 텍스처 생성
-  gl.bindTexture(gl.TEXTURE_2D, tex);                         // 작업 대상으로 선택
-  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);               // 이미지 위아래와 UV의 v축 방향 맞추기
-  gl.texImage2D(gl.TEXTURE_2D, 0,                             // 밉 레벨 0(원본)에
-    isColor ? gl.SRGB8_ALPHA8 : gl.RGBA8,                     //   색 이미지는 sRGB(자동 선형화), 수치 데이터는 그대로
-    gl.RGBA, gl.UNSIGNED_BYTE, image);                        //   입력 형식과 이미지
-  gl.generateMipmap(gl.TEXTURE_2D);                           // 1/2, 1/4… 축소본 자동 생성
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); // 축소: trilinear
-  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);               // 확대: bilinear
-  return tex;                                                 // 완성된 텍스처
-}                                                             // 셰이더에서는 texture(uMap, vUV).rgb 로 읽음
+async function loadTexture(gl, url, isColor) {
+  const image = new Image();
+  image.src = url;
+  await image.decode();                                   // 그림 다 읽을 때까지 대기
+  const tex = gl.createTexture();                         // GPU에 빈 텍스처 만들기
+  gl.bindTexture(gl.TEXTURE_2D, tex);                     // "지금부터 이거 작업할게"
+  gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);           // 그림은 위→아래, UV는 아래→위라 뒤집기
+  gl.texImage2D(gl.TEXTURE_2D, 0,
+    isColor ? gl.SRGB8_ALPHA8 : gl.RGBA8,                 // 색 그림이면 sRGB, 숫자 데이터면 그대로
+    gl.RGBA, gl.UNSIGNED_BYTE, image);
+  gl.generateMipmap(gl.TEXTURE_2D);                       // 축소판 자동 생성 (아래 5장)
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+  return tex;
+}
 ```
+- ⚠️ html 파일을 더블클릭(`file://`)으로 열면 그림이 안 뜬다. **Live Server** 나 `python -m http.server`로 열기.
 
-### 필터링 — 픽셀 하나가 덮는 텍셀 영역에 맞추기
+### 용량 감각
+- 가로·세로를 2배로 → 용량은 **4배** (넓이니까).
+- 4096×4096 그림 한 장 ≈ 64MB. 축소판(밉맵)까지 합치면 약 **1.33배**.
 
-| 방법 | 동작 | 용도 / 한계 |
+---
+
+## 5. 필터링 — 그림을 늘리거나 줄일 때 깨짐 막기
+
+- **확대(magnification)**: 그림이 화면에서 커짐 → 텍셀 하나가 화면 여러 픽셀을 덮음 → 계단처럼 보임
+- **축소(minification)**: 그림이 멀리 있어 작아짐 → 화면 픽셀 하나에 텍셀 수십 개가 몰림 → **지글지글 깜빡임**(aliasing)
+
+| 방법 | 쉬운 설명 | 비유 |
 |---|---|---|
-| NEAREST | 가장 가까운 텍셀 1개 | 픽셀아트. 축소하면 모아레(aliasing) 발생 |
-| LINEAR | 주변 4텍셀 평균 | 확대 시 부드러움. 많이 축소하면 부족 |
-| Mipmap + Trilinear | 미리 줄인 레벨 2개를 섞음 | 멀리 있는 무늬의 깜빡임 감소 (메모리 +33%) |
-| Anisotropic | 길쭉한 영역을 따라 여러 번 샘플 | 비스듬한 바닥이 선명해짐 (확장 기능) |
+| `NEAREST` | 제일 가까운 칸 1개 색 그대로 | 모자이크. 픽셀아트 게임에 어울림 |
+| `LINEAR` | 주변 4칸을 섞어 부드럽게 | 살짝 블러 |
+| **밉맵(mipmap)** | 미리 1/2, 1/4, 1/8… 크기로 줄여둔 그림을 거리에 맞게 골라 씀 | 지도 앱의 **줌 단계별 지도** |
+| Trilinear | 밉맵 두 단계를 섞음 | 줌 단계 사이도 매끄럽게 |
+| Anisotropic (이방성) | 비스듬히 길쭉하게 보이는 바닥을 따라 여러 번 읽음 | 멀리 뻗은 도로 무늬가 선명 |
 
-## 5. 색 이외의 맵
+- 밉맵 단계는 "거리"가 아니라 **"화면에서 UV가 얼마나 빨리 변하나"** 로 정해진다.
 
-| 맵 | 저장 내용 | 주의 |
+---
+
+## 6. 색 말고 다른 정보를 담은 그림들 (맵)
+
+텍스처는 "색"만 담는 게 아니다. **숫자를 저장하는 엑셀 표**로도 쓴다.
+
+| 맵 | 담긴 것 | 비유 |
 |---|---|---|
-| Base color | 표면색 | **sRGB → 선형으로 변환** 후 계산 |
-| Normal | 접선 공간 법선 (평평하면 보라색 (0.5,0.5,1)) | `rgb*2−1`로 복원 후 **TBN 행렬**로 변환. 실루엣은 안 바뀜 |
-| Roughness / Metallic | 위치별 수치 | 선형 데이터라 sRGB 변환 금지 |
-| AO | 틈새에서 환경광이 가려지는 정도 | **간접광에만** 곱함 (직접광에 곱하지 않음) |
-| Emission | 스스로 내는 빛 | 주변을 비추지는 않음 |
-| **ARM** | R = AO, G = Roughness, B = Metallic을 한 장에 | 제공자의 채널 약속을 확인 |
+| Base color | 표면 색 | 페인트 |
+| **Normal map** (법선 맵) | 각 점이 향하는 방향 | 평평한 종이에 **명암 그림으로 입체감** 그리기 |
+| Roughness | 위치별 거칠기 | 어디가 반질반질 / 거친지 |
+| Metallic | 위치별 금속 여부 | 페인트가 벗겨져 쇠가 드러난 곳만 1 |
+| **AO** (Ambient Occlusion, 주변광 가림) | 틈새가 얼마나 어두운지 | 방 구석·옷 주름이 어두운 것 |
+| Emission | 스스로 내는 빛 | 네온사인 |
 
+### Normal map 자세히
+- 평평한 곳은 (0.5, 0.5, 1) → 그래서 노멀맵은 **보라색**으로 보인다.
+- 색(0~1)을 방향(−1~1)으로 바꾸기: `rgb * 2.0 − 1.0`
+- **TBN 행렬**: 그림 기준 방향(T=가로, B=세로, N=표면 위)을 실제 3D 방향으로 바꿔주는 변환기. 비유: **"그림 속 오른쪽"을 "실제 세상의 어느 쪽"으로 번역하는 사전**.
+- ⚠️ 모양 자체는 안 바뀐다. 테두리(실루엣)는 여전히 매끈. 진짜 구멍이 뚫리는 게 아니라 **그림으로 속이는 것**.
+- 울퉁불퉁이 반대로 보이면 → OpenGL용(`nor_gl`)과 DirectX용(`nor_dx`) 노멀맵을 헷갈린 것 (초록 채널이 뒤집혀 있음).
+
+### ARM 맵 — 한 장에 세 정보 압축
+- **R 채널 = AO, G 채널 = Roughness, B 채널 = Metallic**
+- 비유: **3칸짜리 도시락통**. 칸마다 다른 반찬.
 ```glsl
-vec3 arm = texture(uARM, vUV).rgb;                           // 한 번 읽어서 세 값 얻기 (선형 데이터)
-float ao = arm.r;                                            // R: 환경광 가림
-float roughness = clamp(arm.g * uRough, 0.045, 1.0);         // G: 거칠기 (최소값 보장)
-float metallic = arm.b * uMetal;                             // B: 금속 여부
-vec3 nTS = texture(uNormalMap, vUV).xyz * 2.0 - 1.0;         // 0~1 색 → −1~1 방향
-vec3 N = normalize(mat3(T, B, geomN) * nTS);                 // 접선 공간 → 월드 (T·B·N을 열로)
-vec3 color = directPBR(N, V, L, radiance, base, roughness, metallic) // 직접광
-           + indirect * ao;                                  // + AO로 줄인 간접광
+vec3 arm = texture(uARM, vUV).rgb;
+float ao        = arm.r;                              // 빨강 칸 = 틈새 어두움
+float roughness = clamp(arm.g * uRough, 0.045, 1.0);  // 초록 칸 = 거칠기
+float metallic  = arm.b * uMetal;                     // 파랑 칸 = 금속
 ```
 
-- **마스크**: 0~1 값으로 두 재질을 섞습니다. 예: `mix(rock, ice, mask)`. 예를 들어 `abs(normalize(vLocal).y)`(적도 0 → 극 1)를 `smoothstep`에 넣으면 극지방 얼음을 만들 수 있습니다.
-- **환경맵**: 주변 풍경을 방향으로 읽습니다. `texture(uCubeEnv, reflect(-V, N))`은 반사, `refract(-V, N, 1.0/1.5)`는 유리 굴절입니다.
-- **색 처리 순서**: sRGB 텍스처 → 선형 → 조명 계산 → HDR → 톤 매핑 → 화면용 sRGB. 변환은 **한 번만** 합니다.
+### AO는 어디에 곱하나?
+- `최종색 = 직접광 + ao × 간접광`
+- **간접광(주변에서 은은하게 오는 빛)에만** 곱한다. 손전등을 틈새에 직접 비추면 틈새도 밝아지니까.
 
-## 6. Multi-pass
+### 환경맵 (Environment map)
+- 주변 풍경 사진을 둘러싸 두고, **방향**으로 읽는 텍스처. (UV가 아니라 방향이 주소)
+- 비유: 물체가 **360° 사진 속에 들어가 있는 것**. 금속 공을 보면 주변 풍경이 비친다.
+- 반사: `reflect(-V, N)` 방향의 풍경을 읽음 / 유리 굴절: `refract(-V, N, 1.0/1.5)`
+- 형태: 큐브맵(정육면체 6장) 또는 파노라마(가로:세로 = 2:1)
 
-- 한 번 그린 결과를 텍스처(FBO)에 저장하고 다음 패스에서 다시 읽어 가공합니다. 사진에 필터를 거는 것과 비슷합니다.
-- **Emission**: 표면이 밝게 빛남. multi-pass가 필요 없습니다.
-- **Bloom**: 밝은 부분을 주변 픽셀로 번지게 함. 이웃 픽셀을 읽어야 하므로 **별도 패스가 필요**합니다.
-- **Tone mapping**: 1보다 큰 HDR 밝기를 화면 범위로 압축. 예: Reinhard `hdr/(1+hdr)`. 마지막 셰이더 안에서도 가능합니다.
+---
 
-## 7. 과제 5 (요약)
+## 7. PBR + 텍스처 = 진짜 같은 재질
 
-**실습 1** — 시작 코드 ZIP의 `task1.js` TODO 1~5 채우기 (`week6`에 풀고 HTTP 서버로 실행)
+**녹슨 쇠 예시**: 녹 부분은 색이 갈색, 거칠기 높음, 금속도 0, 표면 울퉁불퉁 → **네 가지 맵이 같이 바뀌어야** 진짜 같다.
 
-| TODO | 할 일 | 확인 |
+### 마스크(mask) — 두 재질을 섞는 비율 지도
+- 위치마다 0~1 값: 0 = 원래 재질, 1 = 새 재질, 중간 = 섞기
+- 비유: **스텐실(구멍 뚫린 판)에 스프레이 뿌리기**. 구멍 난 곳만 새 색이 칠해진다.
+```glsl
+float latitude = abs(normalize(vLocal).y);            // 적도 0 → 극 1 (위도)
+float boundary = mix(0.82, 0.28, uDistance);          // 태양에서 멀수록 얼음 경계가 내려옴
+float iceMask  = smoothstep(boundary - 0.06, boundary + 0.06, latitude); // 부드러운 0~1
+vec3  base     = mix(rockColor, iceColor, iceMask);   // 색 섞기
+float rough    = mix(rockRough, iceRough, iceMask);   // 거칠기도 같이 섞기!
+```
+- `smoothstep(a, b, x)`: x가 a보다 작으면 0, b보다 크면 1, 사이는 부드럽게 이어주는 함수.
+- `vLocal`(물체 기준 좌표)을 쓰는 이유: 행성이 돌아도 얼음이 행성에 **붙어서** 같이 돌게.
+- 디버그 팁: `fragColor = vec4(vec3(iceMask), 1.0);` 로 마스크를 흑백으로 직접 보기.
+
+### 색 공간 — 가장 많이 틀리는 부분 ⚠️
+- **sRGB**: 사람 눈에 맞춰 "휘어 놓은" 색 저장 방식 (사진 파일 대부분).
+- **선형(linear)**: 실제 빛의 양에 비례하는 값. 계산은 반드시 여기서.
+- 비유: **환율**. 원화(sRGB)로 받은 돈을 달러(선형)로 바꿔 계산하고, 마지막에 다시 원화로 바꿔 보여준다. **두 번 환전하면 돈이 틀어진다.**
+
+```
+색 그림(sRGB) → 선형으로 변환 → 조명 계산 → 톤 매핑 → 화면용 sRGB로 변환
+```
+- `SRGB8_ALPHA8`로 올렸으면 GPU가 **자동 변환** → 셰이더에서 `pow(c, 2.2)` 또 하면 안 됨.
+- Normal / Roughness / Metallic / AO 맵은 색이 아니라 **숫자** → 변환하면 안 됨.
+
+---
+
+## 8. 멀티패스 (Multi-pass) — 사진 찍고 필터 입히기
+
+- **멀티패스**: 장면을 한 번 그려서 **텍스처에 저장**하고(FBO, 그림 저장용 임시 도화지), 그걸 다시 읽어서 가공하는 것.
+- 비유: 사진을 찍은 뒤 **인스타 필터**를 거는 것.
+- **HDR**(High Dynamic Range): 1보다 밝은 값도 잘라내지 않고 저장. 태양과 전구의 밝기 차이를 기억하려고.
+
+| 효과 | 하는 일 | 비유 | 패스 필요? |
+|---|---|---|---|
+| **Emission** | 표면 자체가 밝게 칠해짐 | 네온 간판의 글자 | ❌ 그냥 더하기 |
+| **Bloom** | 밝은 부분이 주변으로 번짐 | 안경에 김 서렸을 때 가로등 빛 번짐 | ✅ 이웃 픽셀을 봐야 함 |
+| **Tone mapping** | 너무 밝은 값을 화면 범위로 압축 | 카메라 **노출 조절** | 마지막에 1번 |
+
+- Bloom 순서: 밝은 곳만 골라냄(threshold) → 점점 작게 줄이며 흐리게 → 다시 키우며 더함 → 원래 장면에 합침
+- Reinhard 톤 매핑: `결과 = hdr / (1 + hdr)` → 아무리 밝아도 1을 넘지 않음
+- ⚠️ Emission은 **옆 물체를 비춰주지 않는다**. 주변을 밝히려면 진짜 광원을 따로 둬야 함.
+- ⚠️ 톤 매핑을 bloom보다 **먼저** 하면 "엄청 밝은 곳" 정보가 사라져서 bloom이 약해진다.
+
+---
+
+## 9. 과제 5 요약
+
+**실습 1 (task1)** — 회색 Phong 큐브를 PBR 재질로 바꾸기
+
+| TODO | 할 일 | 잘 됐는지 확인 |
 |---|---|---|
-| 1 | 색 텍스처 읽기 `base = srgbToLinear(texture(uColor, vUV).rgb) * uTint;` | 큐브에 무늬 |
-| 2 | `directPBR()`의 D·F·G 작성, Phong 대체 | roughness·metallic에 따라 반사 변화 |
-| 3 | ARM → ao, roughness, metallic | 녹과 금속 부분이 다르게 보임 |
-| 4 | 법선맵 + TBN | 흠집 명암 (실루엣은 그대로) |
-| 5 | 환경맵 반사 | 직접광을 0으로 해도 반사가 남음 |
-| 6 | 나무·금속·돌 비교, 필터링 예제 실행 | 차이를 설명 |
+| 1 | 색 텍스처 읽기 + sRGB→선형 | 큐브에 무늬가 보임 |
+| 2 | `directPBR()`에 D·F·G 구현 | roughness/metallic 슬라이더에 반응 |
+| 3 | ARM에서 ao, roughness, metallic 꺼내기 | 녹과 금속 부분이 다르게 보임 |
+| 4 | 노멀맵 + TBN | 흠집 명암 생김, 테두리는 그대로 |
+| 5 | 환경맵 반사 | 조명을 다 꺼도 반사가 남음 |
 
-**실습 2** — 나만의 태양계 행성 재질을 설계합니다(마스크 등으로 위치마다 다른 재질).
+**실습 2 (task2)** — 5주차 "나만의 태양계"의 행성에 재질 입히기
+- 원인 2개(예: 태양과의 거리, 운석 충돌)를 정하고, 각각 UI로 조절 가능하게
+- 코드로 마스크를 만들어서 **색 + 거칠기(또는 금속도)** 를 같이 바꾸기
+- ❌ 완성된 텍스처로 통째로 바꾸기, 행성 전체를 한 색으로 바꾸기는 안 됨
 
-## 8. 자주 하는 실수
+**제출**: `week6/` 폴더에 `week6.md`(보고서), `task1.html/js`, `task2.html/js`, `images/`(비교 캡처) → GitHub Pages에서 동작 확인 후 저장소 주소 제출.
 
-| 실수 | 바로잡기 |
-|---|---|
-| normal·roughness 맵에 sRGB 변환 | 수치 데이터는 **변환하지 않음** |
-| 색 텍스처를 선형화 없이 계산하거나, 두 번 선형화 | `SRGB8_ALPHA8`이면 자동이므로 `pow`를 또 쓰지 않음 |
-| 텍스처가 위아래로 뒤집힘 | `UNPACK_FLIP_Y_WEBGL` 확인 |
-| `file://`로 열어서 텍스처가 안 보임 | Live Server 또는 `python -m http.server` |
-| AO를 직접광에도 곱함 | 간접광에만 |
-| 녹 영역까지 metallic = 1 | 녹·페인트는 0 |
+---
+
+## 10. 문제가 생겼을 때 체크리스트
+
+| 증상 | 원인 | 해결 |
+|---|---|---|
+| 그림이 안 보임 | `file://`로 열었음 / 경로 대소문자 | Live Server로 열기 |
+| 너무 하얗게 바램 | sRGB 변환을 두 번 함 | 변환은 한 번만 |
+| 거칠기가 반대로 보임 | 채널 착각 or glossiness(광택도, roughness의 반대) 맵 | G 채널인지 확인 |
+| 울퉁불퉁이 거꾸로 | `nor_dx` 노멀맵 사용 | `nor_gl` 사용 or 초록 채널 뒤집기 |
+| 멀리 무늬가 지글거림 | 밉맵 안 만듦 | `generateMipmap` + `LINEAR_MIPMAP_LINEAR` |
+| 금속이 까맣게 보임 | 비출 주변 풍경이 없음 | 환경맵 켜기 |
+| 녹 부분이 반짝임 | 녹에 metallic 1 | 녹은 0 |
+
+---
+
+## 시험 대비 한 줄 문답
+
+- **재질 정보는 어디에?** → 텍스처(그림 파일)에 저장, 셰이더가 픽셀마다 읽음
+- **roughness와 normal map 차이?** → roughness는 "한 픽셀 안의 오돌토돌 정도", normal은 "그 지점이 향하는 방향"
+- **노멀맵인데 왜 테두리는 매끈?** → 모양(정점)은 안 바뀌고 조명 계산만 속이니까
+- **D/F/G 각각?** → D = 하이라이트 크기(반짝이), F = 비스듬할수록 반사↑(호수), G = 서로 가림(잔디)
+- **녹과 깨끗한 금속의 metallic이 다른 이유?** → 녹은 비금속(산화물)이라서
+- **Emission이 옆 물체를 밝히나?** → 아니다. Bloom도 화면 효과일 뿐 진짜 빛이 아님
