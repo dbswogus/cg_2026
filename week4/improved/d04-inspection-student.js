@@ -113,7 +113,7 @@
     V.drawView(controls.camera(), [0, 0, W, H]);
     const half = st.distance * Math.tan(st.fov * Math.PI / 360);
     tag.textContent = (st.ortho ? `직교 · 화면 세로 ${(2 * half).toFixed(1)} m` : '원근') +
-      (st.mode === 'look' ? ` · 둘러보기: WASD/QE 이동 (속도 ${st.speed.toFixed(0)} m/s, 휠로 조절, Shift ×3)` : st.mode === 'orbit' ? ' · 회전: 화면 가운데 물체 중심' : st.mode === 'pan' ? ' · 평행 이동' : ' · WASD/QE: 이동 · 우클릭: 둘러보기 · Alt+드래그: 회전 · 클릭: 명판 선택');
+      (st.mode === 'look' ? ` · 둘러보기: WASD/QE 이동 (속도 ${st.speed.toFixed(0)} m/s, 휠로 조절, Shift ×3)` : st.mode === 'orbit' ? ' · 회전: 화면 가운데 물체 중심' : st.mode === 'pan' ? ' · 화면 끌기' : (st.ortho ? ' · W/S: 확대·축소 · A/D·Q/E·드래그: 화면 이동' : ' · WASD/QE: 이동 · 드래그: 화면 끌기 · 우클릭: 둘러보기 · Alt+드래그: 회전 · 클릭: 명판 선택'));
     // 미니맵: 자기 비율(16:10)로 그려 찌그러지지 않는다
     const mw = Math.round(Math.min(W, H * 1.6) * 0.28), mh = Math.round(mw / 1.6), pad = Math.round(8 * W / canvas.clientWidth);
     const ov = { eye: [23, 18, 22], target: [3, 3, 0], up: [0, 1, 0], fov: 45 };

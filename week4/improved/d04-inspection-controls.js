@@ -2,7 +2,8 @@
    카메라 = 피벗(target) + 방향(yaw, pitch) + 거리(distance). 트랙볼 대신 yaw/pitch 턴테이블을 쓴다.
    왼쪽 클릭: 선택(student.js) · Alt + 왼쪽 드래그: 화면 가운데 물체 중심으로 회전
    우클릭 드래그: 제자리에서 둘러보기 · WASD/QE: 이동 (Shift ×3, 우클릭 중 휠로 속도 조절)
-   휠 버튼 드래그: 평행 이동 · 휠: 줌 · Home: 전체 보기 */
+   왼쪽/휠 버튼 드래그: 화면 잡고 끌기 · 휠: 줌 · Home: 전체 보기
+   직교 뷰에서는 W/S = 확대/축소, A/D·Q/E = 화면 좌우/상하 */
 window.InspectionControls = function(canvas) {
   const normalize=v=>{const n=Math.hypot(...v)||1;return v.map(x=>x/n);};
   const mul=(a,b)=>[
@@ -57,7 +58,7 @@ window.InspectionControls = function(canvas) {
   canvas.addEventListener('pointerdown',e=>{
     if(drag)return;
     let mode=null;
-    if(e.button===1)mode='pan';
+    if(e.button===1||(e.button===0&&!e.altKey))mode='pan';   // 왼쪽 드래그 = 화면 잡고 끌기 (움직이지 않고 떼면 클릭 = 선택)
     else if(e.button===2)mode='look';
     else if(e.button===0&&e.altKey)mode='orbit';
     if(!mode)return;                               // Alt 없는 왼쪽 클릭은 선택(student.js)
@@ -106,12 +107,25 @@ window.InspectionControls = function(canvas) {
       if(k>=1)anim=null;
     }
     if([...keys].some(k=>k!=='shift')){
-      const {right,up,forward}=axes(),speed=state.speed*(keys.has('shift')?3:1)*dt,mv=[0,0,0];
+      const {right,up,forward}=axes(),boost=keys.has('shift')?3:1,mv=[0,0,0];
       const add=(v,s)=>v.forEach((x,i)=>mv[i]+=x*s);
-      if(keys.has('w'))add(forward,1);if(keys.has('s'))add(forward,-1);
-      if(keys.has('d'))add(right,1);if(keys.has('a'))add(right,-1);
-      if(keys.has('e'))add([0,1,0],1);if(keys.has('q'))add([0,1,0],-1);
-      state.target=state.target.map((v,i)=>v+mv[i]*speed);
+      if(state.ortho){
+        // 직교 뷰: 앞뒤로 가도 화면이 안 변하므로 W/S = 확대/축소, A/D·Q/E = 화면 좌우/상하.
+        // 속도는 지금 화면 크기에 비례 (1초에 화면 세로의 절반만큼)
+        const half=state.distance*Math.tan(state.fov*Math.PI/360),step=half*boost*dt;
+        if(keys.has('w'))state.distance*=Math.exp(-.9*boost*dt);
+        if(keys.has('s'))state.distance*=Math.exp(.9*boost*dt);
+        state.distance=Math.max(.12,Math.min(100,state.distance));
+        if(keys.has('d'))add(right,step);if(keys.has('a'))add(right,-step);
+        if(keys.has('e'))add(up,step);if(keys.has('q'))add(up,-step);
+        state.target=state.target.map((v,i)=>v+mv[i]);
+      }else{
+        const speed=state.speed*boost*dt;
+        if(keys.has('w'))add(forward,1);if(keys.has('s'))add(forward,-1);
+        if(keys.has('d'))add(right,1);if(keys.has('a'))add(right,-1);
+        if(keys.has('e'))add([0,1,0],1);if(keys.has('q'))add([0,1,0],-1);
+        state.target=state.target.map((v,i)=>v+mv[i]*speed);
+      }
     }
     requestAnimationFrame(tick);
   })(performance.now());
