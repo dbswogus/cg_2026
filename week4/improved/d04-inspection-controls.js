@@ -1,5 +1,5 @@
 /* 유니티 씬 뷰를 참고한 카메라.
-   카메라 = 피벗(target) + 방향(yaw, pitch) + 거리(distance). 트랙볼 대신 yaw/pitch 턴테이블을 쓴다.
+   카메라 = 피벗(target) + 방향(yaw, pitch) + 거리(distance). 트랙볼 대신 좌우(yaw)·위아래(pitch) 각도만 쓴다.
    왼쪽 클릭: 선택(student.js) · Alt + 왼쪽 드래그: 화면 가운데 물체 중심으로 회전
    우클릭 드래그: 제자리에서 둘러보기 · WASD/QE: 이동 (Shift ×3, 우클릭 중 휠로 속도 조절)
    왼쪽/휠 버튼 드래그: 화면 잡고 끌기 · 휠: 줌 · Home: 전체 보기
