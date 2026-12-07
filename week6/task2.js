@@ -83,7 +83,7 @@ void main(){
  vec3 base=uTint;
  // TODO 1: 색 텍스처만 sRGB → 선형 변환 (수치 맵은 변환 X)
  base = srgbToLinear(texture(uColor, vUV).rgb) * uTint;
- base=mix(base,vec3(0.06,0.20,0.04),moss);             // 이끼: 짙은 초록
+ base=mix(base,vec3(0.20,0.15,0.05),moss);             // 이끼: 갈색
  base=mix(base,vec3(0.015,0.012,0.010),glass);         // 유리질: 흑요석처럼 검게
 
  float rough=uRough,metal=uMetal,ao=1.0;
