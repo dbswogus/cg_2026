@@ -29,7 +29,7 @@
 
   // ── UI: 하이어라키 + 숨기기 + 조작 안내 ──
   const ui = document.querySelector('#student-ui');
-  ui.innerHTML = `<h2 style="font-size:15px;margin:14px 0 6px">관찰 대상 (클릭: 선택 · 더블클릭/F: 초점)</h2>
+  ui.innerHTML = `<h2 style="font-size:15px;margin:14px 0 6px">관찰 대상 (클릭: 선택 · F 또는 더블클릭: 이동)</h2>
     <div id="s-cur" class="note" style="margin:0 0 8px"></div>
     <div id="s-list" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"></div>
     <h2 style="font-size:15px;margin:14px 0 6px">가림 숨기기</h2>
@@ -56,8 +56,8 @@
   function refresh() {
     const p = items[selected];
     document.querySelector('#s-cur').innerHTML = (p
-      ? `<strong>선택: ${p.id} ${p.name}</strong><br>${p.task}<br><kbd>F</kbd>를 누르면 이 대상으로 이동`
-      : `<strong>선택 없음</strong> · 목록이나 화면의 명판을 클릭`) + `<br>진행 ${done.size}/${items.length}`;
+      ? `<strong>선택: ${p.id} ${p.name}</strong><br>${p.task}<br><kbd>F</kbd>를 누르면 이 대상 앞으로 이동`
+      : `<strong>선택 없음</strong> · 아래 버튼이나 화면의 명판을 클릭`) + `<br>진행 ${done.size}/${items.length}`;
     [...document.querySelectorAll('#s-list button')].forEach((b, i) => {
       b.style.outline = i === selected ? '2px solid var(--d-accent)' : '';
       b.style.opacity = done.has(items[i].id) && i !== selected ? '.6' : '1';
@@ -73,7 +73,7 @@
 
   // ── 화면에서 명판 클릭 = 선택 (광선과 명판 평면의 교차) ──
   let downAt = null;
-  canvas.addEventListener('pointerdown', e => { if (e.button === 0 && !e.shiftKey) downAt = [e.clientX, e.clientY]; });
+  canvas.addEventListener('pointerdown', e => { if (e.button === 0 && !e.altKey) downAt = [e.clientX, e.clientY]; });
   canvas.addEventListener('pointerup', e => {
     if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) { downAt = null; return; }
     downAt = null; canvas.focus();
@@ -115,7 +115,7 @@
     V.drawView(controls.camera(), [0, 0, W, H]);
     const half = st.distance * Math.tan(st.fov * Math.PI / 360);
     tag.textContent = (st.ortho ? `직교 · 화면 세로 ${(2 * half).toFixed(1)} m` : '원근') +
-      (st.mode === 'look' ? ' · 둘러보기 (WASD/QE 이동, Shift 빠르게)' : st.mode === 'orbit' ? ' · 궤도 회전' : st.mode === 'pan' ? ' · 이동' : '');
+      (st.mode === 'look' ? ' · 둘러보기: WASD/QE로 이동, Shift 빠르게' : st.mode === 'orbit' ? ' · 회전: 화면 가운데 물체 중심' : st.mode === 'pan' ? ' · 평행 이동' : ' · 클릭: 선택 · F: 이동 · Alt+드래그: 회전 · 우클릭: 둘러보기');
     // 미니맵: 자기 비율(16:10)로 그려 찌그러지지 않는다
     const mw = Math.round(Math.min(W, H * 1.6) * 0.28), mh = Math.round(mw / 1.6), pad = Math.round(8 * W / canvas.clientWidth);
     const ov = { eye: [23, 18, 22], target: [3, 3, 0], up: [0, 1, 0], fov: 45 };

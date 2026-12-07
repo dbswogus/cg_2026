@@ -1,5 +1,5 @@
 /* WebGL2 렌더러. drawView를 여러 번 호출하면 분할 뷰를 구성할 수 있습니다.
-   기본 기능은 트랙볼/이동/거리 조절/전체 보기뿐이며 자동 안내는 구현하지 않습니다. */
+   기본 버전 렌더러를 그대로 쓰고, 정보 줄 문구만 씬 뷰 카메라에 맞췄습니다. */
 (() => {
   'use strict';
   const canvas=document.querySelector('#cv'),gl=canvas.getContext('webgl2',{antialias:true}),read=document.querySelector('#readings');

@@ -1,7 +1,8 @@
 /* 유니티 씬 뷰를 참고한 카메라.
    카메라 = 피벗(target) + 방향(yaw, pitch) + 거리(distance). 트랙볼 대신 yaw/pitch 턴테이블을 쓴다.
-   왼쪽 드래그: 피벗 중심 회전 · 우클릭 드래그: 제자리에서 둘러보기 (+ WASD/QE 이동, Shift 빠르게)
-   휠 버튼 드래그 또는 Shift + 왼쪽 드래그: 평행 이동 · 휠: 줌 · Home: 전체 보기 */
+   왼쪽 클릭: 선택(student.js) · Alt + 왼쪽 드래그: 화면 가운데 물체 중심으로 회전
+   우클릭 드래그: 제자리에서 둘러보기 (+ WASD/QE 이동, Shift 빠르게)
+   휠 버튼 드래그: 평행 이동 · 휠: 줌 · Home: 전체 보기 */
 window.InspectionControls = function(canvas) {
   const normalize=v=>{const n=Math.hypot(...v)||1;return v.map(x=>x/n);};
   const mul=(a,b)=>[
@@ -19,6 +20,24 @@ window.InspectionControls = function(canvas) {
   const offset=()=>rotate(state.rotation,[0,0,state.distance]);
   const eyeOf=()=>{const o=offset();return state.target.map((v,i)=>v+o[i]);};
   const axes=()=>({right:rotate(state.rotation,[1,0,0]),up:rotate(state.rotation,[0,1,0]),forward:rotate(state.rotation,[0,0,-1])});
+
+  // 회전 시작 시 피벗 = 화면 가운데에 보이는 물체 표면 (eye는 그대로 두고 target·distance만 바꾼다)
+  // 눈에서 화면 가운데 방향으로 광선을 쏴서 상자(AABB)와 가장 먼저 만나는 점을 찾는다
+  function pivotToCenter(){
+    const model=window.InspectionModel,hid=window.InspectionViewer?.hidden;if(!model)return;
+    const eye=eyeOf(),d=rotate(state.rotation,[0,0,-1]);let best=Infinity;
+    for(const b of model.boxes){
+      if(hid&&(hid.has(b.id)||hid.has(b.group))||b.group==='site')continue;
+      let t0=-Infinity,t1=Infinity;
+      for(let i=0;i<3;i++){
+        const lo=b.position[i]-b.size[i]/2,hi=b.position[i]+b.size[i]/2;
+        if(Math.abs(d[i])<1e-9){if(eye[i]<lo||eye[i]>hi){t0=Infinity;break;}continue;}
+        let a=(lo-eye[i])/d[i],c=(hi-eye[i])/d[i];if(a>c)[a,c]=[c,a];t0=Math.max(t0,a);t1=Math.min(t1,c);
+      }
+      if(t0<=t1&&t0>.05&&t0<best)best=t0;
+    }
+    if(best<Infinity){state.distance=best;state.target=eye.map((v,i)=>v+d[i]*best);}
+  }
 
   // 부드러운 이동 (유니티의 F 포커스처럼 0.4초)
   let anim=null;
@@ -38,10 +57,11 @@ window.InspectionControls = function(canvas) {
   canvas.addEventListener('pointerdown',e=>{
     if(drag)return;
     let mode=null;
-    if(e.button===1||(e.button===0&&e.shiftKey))mode='pan';
+    if(e.button===1)mode='pan';
     else if(e.button===2)mode='look';
-    else if(e.button===0)mode='orbit';             // 움직이지 않고 떼면 클릭 = 선택(student.js)
-    if(!mode)return;
+    else if(e.button===0&&e.altKey)mode='orbit';
+    if(!mode)return;                               // Alt 없는 왼쪽 클릭은 선택(student.js)
+    if(mode==='orbit')pivotToCenter();
     e.preventDefault();anim=null;canvas.focus();
     drag={id:e.pointerId,mode,x:e.clientX,y:e.clientY};state.mode=mode;state.actions++;
     canvas.setPointerCapture(e.pointerId);

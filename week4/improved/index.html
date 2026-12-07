@@ -9,13 +9,13 @@ canvas:focus-visible{outline:2px solid var(--d-accent);outline-offset:-2px}.read
 </style></head><body>
 <div class="wrap"><div class="stage">
 <div class="viewport"><canvas id="cv" tabindex="0" aria-label="다층 연구시설의 3차원 모델. 유니티 씬 뷰 방식 조작">WebGL2를 지원하는 브라우저에서 실행하세요.</canvas></div>
-<p class="instructions">왼쪽 드래그: 회전 · 왼쪽 클릭: 명판 선택 · F 또는 더블클릭: 선택 대상으로 이동<br>우클릭 드래그: 둘러보기 (+ WASD/QE 이동, Shift 빠르게) · 휠: 줌 · 휠 버튼/Shift+드래그: 이동 · Home: 전체 보기</p>
+<p class="instructions">왼쪽 클릭: 명판 선택 · F 또는 더블클릭: 선택한 대상 앞으로 이동 · Alt+왼쪽 드래그: 화면 가운데 물체 중심으로 회전<br>우클릭 드래그: 둘러보기 (누른 채 WASD/QE 이동, Shift 빠르게) · 휠: 줌 · 휠 버튼 드래그: 평행 이동 · Home: 전체 보기</p>
 <pre class="readings" id="readings"></pre></div>
-<div class="panel"><h1>복합 연구시설 관찰 (개선)</h1><p class="sub">대상을 선택하고 F로 이동한 뒤 그 대상을 중심으로 둘러본다. O1·O2는 선택 후 F를 누르면 같은 배율의 직교 뷰로 바뀐다.</p>
+<div class="panel"><h1>복합 연구시설 관찰 (개선)</h1><p class="sub">유니티 씬 뷰처럼 조작한다. 대상을 클릭해 선택하고 F로 앞까지 이동한 뒤, 우클릭으로 둘러보거나 Alt+드래그로 돌려 본다. O1·O2는 선택 후 F를 누르면 같은 배율의 직교 뷰로 바뀐다.</p>
 <div class="actions"><button class="btn" id="home" type="button">전체 보기</button><button class="btn" id="measure" type="button">측정 시작 / 초기화</button></div>
 <ol class="tasks" id="tasks"></ol><div id="student-ui"></div>
 <p class="note">건물 규모 약 20m · 가장 작은 명판 폭 0.28m. 전체 보기와 세부 관찰에 필요한 시점이 다릅니다. 명판은 한쪽 면에만 글자가 있습니다. O1·O2는 글자가 아니라 높이·폭·돌출을 비교하는 과제입니다.</p>
 
 </div></div>
-<script src="demo.js"></script><script src="d04-inspection-model.js?v=3f1b6bc733"></script><script src="d04-inspection-controls.js"></script><script src="d04-inspection-viewer.js?v=8a4c2fbf62"></script><script src="d04-inspection-student.js?v=e71bc4da3b"></script>
+<script src="demo.js"></script><script src="d04-inspection-model.js?v=3f1b6bc733"></script><script src="d04-inspection-controls.js?v=scene3"></script><script src="d04-inspection-viewer.js?v=scene3"></script><script src="d04-inspection-student.js?v=scene3"></script>
 </body></html>
