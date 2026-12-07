@@ -20,21 +20,30 @@
       {value:'1',label:'1회'}, {value:'2',label:'2회'}, {value:'3',label:'3회'}, {value:'4',label:'4회'}]},
     {id:'advanced',type:'check',label:'거울·굴절·환경 반사',value:true}
   ]);
-  // TODO (실습 2): 여러 실제 기기의 측정 결과를 바탕으로 이 자동 선택 규칙을 수정한다.
-  // PC/노트북 구분은 브라우저가 보장하지 않으므로 저장한 기기별 설정이나 간단한 벤치마크를 활용할 수 있다.
+  // TODO (실습 2): 측정 결과를 바탕으로 만든 자동 선택 규칙.
+  // 1) 이 기기에서 전에 고른 설정이 localStorage에 있으면 그대로 쓴다.
+  // 2) 없으면 일단 보수적인 값으로 시작하고, 장면 준비 후 짧은 벤치마크로 등급을 정해 저장한다.
+  const PROFILES={
+    high:{name:'고성능',resolution:'960',samples:'16',bounces:'3',advanced:true},
+    mid:{name:'보통',resolution:'640',samples:'8',bounces:'2',advanced:true},
+    low:{name:'저사양',resolution:'320',samples:'4',bounces:'1',advanced:false}
+  };
+  const STORE='cg-week7-profile';
   function chooseInitialProfile(){
-    const mobile=navigator.userAgentData?.mobile || matchMedia('(pointer:coarse)').matches;
-    return mobile?{name:'모바일 기본값',resolution:'320',samples:'4',bounces:'1',advanced:false}
-                 :{name:'데스크톱 기본값',resolution:'640',samples:'8',bounces:'2',advanced:true};
+    try{const saved=JSON.parse(localStorage.getItem(STORE));if(saved&&PROFILES[saved.tier])return {...PROFILES[saved.tier],tier:saved.tier,from:`저장된 측정 (Path ${saved.ms.toFixed(1)} ms)`};}catch(e){}
+    return {...PROFILES.low,tier:'low',from:'측정 전 임시값',pending:true};
+  }
+  function applyProfile(p){
+    for(const id of ['resolution','samples','bounces']){
+      S[id]=p[id];
+      document.querySelector(`#ui .ctl[data-id="${id}"] select`).value=S[id];
+    }
+    S.advanced=p.advanced;
+    document.querySelector('#ui .ctl[data-id="advanced"] input').checked=S.advanced;
+    document.querySelector('#profile').textContent=`자동 시작 설정: ${p.name} (${p.from}) · ${S.resolution}×${Number(S.resolution)*9/16} · ${S.samples}표본 · ${S.bounces}회 반사 · 고급 효과 ${S.advanced?'켬':'끔'}`;
   }
   const initialProfile=chooseInitialProfile();
-  for(const id of ['resolution','samples','bounces']){
-    S[id]=initialProfile[id];
-    document.querySelector(`#ui .ctl[data-id="${id}"] select`).value=S[id];
-  }
-  S.advanced=initialProfile.advanced;
-  document.querySelector('#ui .ctl[data-id="advanced"] input').checked=S.advanced;
-  document.querySelector('#profile').textContent=`자동 시작 설정: ${initialProfile.name} · ${S.resolution}×${Number(S.resolution)*9/16} · ${S.samples}표본 · ${S.bounces}회 반사 · 고급 효과 ${S.advanced?'켬':'끔'}`;
+  applyProfile(initialProfile);
   const rasterVS=`#version 300 es
   layout(location=0) in vec3 aPos;
   layout(location=1) in vec3 aNormal;
@@ -295,6 +304,20 @@
     }
   }
   document.querySelector('#measure').addEventListener('click',measure);
+  // 처음 방문한 기기: 공통 조건(640×360 · 8표본 · 2회 · 켬)에서 Path를 1회 준비 + 3회 재서 등급을 정한다.
+  async function autoBenchmark(){
+    const keep={...S};
+    Object.assign(S,{resolution:'640',samples:'8',bounces:'2',advanced:true});
+    try{
+      await timedDraw(2);const t=[];
+      for(let i=0;i<3;i++)t.push(await timedDraw(2));
+      const ms=median(t),tier=ms<25?'high':ms<120?'mid':'low';
+      localStorage.setItem(STORE,JSON.stringify({tier,ms}));
+      applyProfile({...PROFILES[tier],from:`이 기기 측정 Path ${ms.toFixed(1)} ms`});
+    }catch(e){Object.assign(S,keep);}
+    lastKey='';
+  }
+  if(initialProfile.pending)autoBenchmark();
   D.loop(()=>{
     if(measuring||document.hidden)return;
     const key=[S.mode,S.resolution,S.samples,S.bounces,S.advanced].join('|');

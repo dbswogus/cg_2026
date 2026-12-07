@@ -1,8 +1,4 @@
-/* 6주차 실습 1 시작 코드. TODO 1~5를 직접 작성하여 완성하세요.
- * 비교 예제 d06-materials.js는 정답을 확인하는 참고 자료입니다.
- * Copilot에 각 TODO와 week06.md 수식을 읽히고 코드를 제안받아도 됩니다.
- * 각 단계에서 무엇이 왜 달라졌는지 직접 화면으로 검증하세요.
- */
+/* 6주차 실습 1: 텍스처 기반 PBR 재질 (TODO 1~5) */
 (() => {
 'use strict';
 const cv=document.querySelector('#cv'), gl=D.context(cv); if(!gl)return;
@@ -28,8 +24,7 @@ vec3 linearToSrgb(vec3 c){
  return mix(12.92*c,1.055*pow(c,vec3(1./2.4))-.055,step(vec3(.0031308),c));
 }
 
-// TODO 2: D(GGX), F(Schlick), G(Smith-Schlick)를 계산해
-// 직접광 PBR 결과를 반환하세요. 6주차 3-2절을 참고하세요.
+// TODO 2: 직접광 PBR = D(GGX) · F(Schlick) · G(Smith-Schlick)
 vec3 directPBR(vec3 N,vec3 V,vec3 L,vec3 base,float rough,float metal){
  vec3 H = normalize(V + L);
  float nl = max(dot(N,L),0.0), nv = max(dot(N,V),0.0);
@@ -47,22 +42,17 @@ vec3 directPBR(vec3 N,vec3 V,vec3 L,vec3 base,float rough,float metal){
 
 void main(){
  vec3 N=normalize(vN),V=normalize(uEye-vP),L=normalize(uLight);
- vec3 base=uTint;
- base = srgbToLinear(texture(uColor, vUV).rgb) * uTint;
- // TODO 1: texture(uColor,vUV).rgb를 읽어 선형화하고 base에 사용하세요.
- // 수치 맵에는 sRGB 변환을 적용하지 마세요.
+ // TODO 1: 색 텍스처만 sRGB → 선형 변환 (수치 맵은 변환 X)
+ vec3 base = srgbToLinear(texture(uColor, vUV).rgb) * uTint;
 
  float rough=uRough,metal=uMetal,ao=1.0;
- // TODO 3: uARM의 R(AO), G(roughness), B(metallic)를 읽으세요.
- // 슬라이더 uRough/uMetal은 맵 값에 곱하는 배율입니다.
+ // TODO 3: ARM 맵 R=AO, G=roughness, B=metallic (슬라이더는 배율)
  vec3 arm = texture(uARM, vUV).rgb;
  ao = arm.r;
  rough = max(arm.g*uRough, 0.045);
  metal = arm.b*uMetal;
 
- // TODO 4: uNormal에서 접선 공간 법선을 읽고 N을 바꾸세요.
- // vP와 vUV의 dFdx/dFdy로 TBN을 만들어도 됩니다.
- // uNormalStrength=0이면 기하 법선을 그대로 사용하세요.
+ // TODO 4: 노멀 맵 → dFdx/dFdy로 만든 TBN으로 N 교체 (강도 0이면 기하 법선)
  if (uNormalStrength > 0.0) {
    vec3 dp1=dFdx(vP), dp2=dFdy(vP);
    vec2 du1=dFdx(vUV), du2=dFdy(vUV);
@@ -77,12 +67,8 @@ void main(){
  vec3 color = directPBR(N,V,L,base,rough,metal);
  vec3 F0 = mix(vec3(0.04),base,metal);
  color += uAmbient * ao * (base*(1.0-metal)*(1.0-F0)+F0);
- // TODO 2: 위의 Phong 두 줄을 directPBR(...) 호출과 ambient로 교체하세요.
- // 환경맵을 끄고 uAmbient=0일 때 직접광만 비교해 보세요.
-
- // TODO 5: 환경 파노라마를 reflect(-V,N) 방향으로 조회해 반사를 더하세요.
- // 금속에서 정반사색은 base, 유전체의 정면 반사율은 약 0.04입니다.
- // 이미지 밝기 uEnvPower와 상수 ambient uAmbient는 별개로 유지하세요.
+ 
+ // TODO 5: reflect(-V,N) 방향으로 환경맵 조회 → 반사 추가 (거칠수록 흐린 mip)
  vec3 reflected = reflect(-V,N);
  vec2 envUV = vec2(atan(reflected.z,reflected.x)/(2.0*PI)+0.5,
                    asin(clamp(reflected.y,-1.0,1.0))/PI+0.5);
@@ -117,7 +103,7 @@ function load(name){
 }
 for(const [asset,kinds] of Object.entries(assets))textures[asset]=kinds.map(kind=>load(asset+'_'+kind));
 const envTex=load('studio_small_09_tonemapped');
-Promise.all(jobs).then(()=>{document.querySelector('#status').textContent=failed?'텍스처 로딩 실패: HTTP 서버와 파일 경로 확인':'텍스처 로딩 완료 · task1.js의 TODO 1부터 작성하세요';});
+Promise.all(jobs).then(()=>{document.querySelector('#status').textContent=failed?'텍스처 로딩 실패: HTTP 서버와 파일 경로 확인':'텍스처 로딩 완료';});
 document.querySelector('#ui').innerHTML='';
 const S=D.UI('#ui',[
  {id:'material',type:'select',label:'재질 선택',value:'rusty_metal_04',options:[
@@ -132,7 +118,7 @@ const S=D.UI('#ui',[
 
 const cam=D.orbit(cv,{dist:3.7,pitch:.15});document.querySelector('#reset').onclick=()=>{cam.dist=3.7;cam.yaw=0;cam.pitch=.15;};
 const view=D.M4.create(),proj=D.M4.create(),vp=D.M4.create();
-document.querySelector('#note').textContent='시작 코드: 회색 큐브와 Phong 조명만 작동합니다. task1.js의 TODO 1~5를 직접 채우세요.';
+document.querySelector('#note').textContent='색 · ARM · 노멀 · 환경맵 텍스처를 PBR로 합쳐 그린 큐브. 재질과 슬라이더를 바꿔 비교한다.';
 let visible=true;new IntersectionObserver(e=>visible=e[0].isIntersecting).observe(cv);
 D.loop(()=>{
  if(!visible||document.hidden)return;

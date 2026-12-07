@@ -1,4 +1,4 @@
-/* 7주차 기본 ray tracing 실습 1 시작 코드: TODO 1~3을 수업 페이지의 코드로 채운다. */
+/* 7주차 실습 1: 기본 ray tracing (카메라 광선 → 구 교차 → 그림자) */
 (() => {
   'use strict';
   const cv=document.querySelector('#cv'),gl=D.context(cv);
