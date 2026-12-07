@@ -1,49 +1,103 @@
-/* 가상 구(arcball)에 포인터를 투영하는 기본 트랙볼.
-   회전 상태는 쿼터니언이며 카메라의 eye/up을 함께 회전합니다. */
+/* 유니티 씬 뷰를 참고한 카메라.
+   카메라 = 피벗(target) + 방향(yaw, pitch) + 거리(distance). 트랙볼 대신 yaw/pitch 턴테이블을 쓴다.
+   왼쪽 드래그: 피벗 중심 회전 · 우클릭 드래그: 제자리에서 둘러보기 (+ WASD/QE 이동, Shift 빠르게)
+   휠 버튼 드래그 또는 Shift + 왼쪽 드래그: 평행 이동 · 휠: 줌 · Home: 전체 보기 */
 window.InspectionControls = function(canvas) {
   const normalize=v=>{const n=Math.hypot(...v)||1;return v.map(x=>x/n);};
-  const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
   const mul=(a,b)=>[
     a[3]*b[0]+a[0]*b[3]+a[1]*b[2]-a[2]*b[1],
     a[3]*b[1]-a[0]*b[2]+a[1]*b[3]+a[2]*b[0],
     a[3]*b[2]+a[0]*b[1]-a[1]*b[0]+a[2]*b[3],
     a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
   const rotate=(q,v)=>mul(mul(q,[...v,0]),[-q[0],-q[1],-q[2],q[3]]).slice(0,3);
-  const state={target:[3,3,0],distance:30,rotation:[0,0,0,1],fov:45,actions:0};
-  function home(){state.target=[3,3,0];state.distance=30;state.rotation=normalize(mul([0,Math.sin(.3),0,Math.cos(.3)],[Math.sin(-.22),0,0,Math.cos(.22)]));state.fov=45;}
+  const LIMIT=Math.PI/2;
+  const state={target:[3,3,0],distance:30,yaw:.6,pitch:-.44,rotation:[0,0,0,1],fov:45,ortho:false,actions:0,mode:''};
+  function sync(){
+    state.pitch=Math.max(-LIMIT,Math.min(LIMIT,state.pitch));
+    state.rotation=normalize(mul([0,Math.sin(state.yaw/2),0,Math.cos(state.yaw/2)],[Math.sin(state.pitch/2),0,0,Math.cos(state.pitch/2)]));
+  }
+  const offset=()=>rotate(state.rotation,[0,0,state.distance]);
+  const eyeOf=()=>{const o=offset();return state.target.map((v,i)=>v+o[i]);};
+  const axes=()=>({right:rotate(state.rotation,[1,0,0]),up:rotate(state.rotation,[0,1,0]),forward:rotate(state.rotation,[0,0,-1])});
+
+  // 부드러운 이동 (유니티의 F 포커스처럼 0.4초)
+  let anim=null;
+  function setView(v,instant=false){
+    const to={target:v.target??state.target,distance:v.distance??state.distance,yaw:v.yaw??state.yaw,pitch:v.pitch??state.pitch};
+    let dy=(to.yaw-state.yaw)%(2*Math.PI);if(dy>Math.PI)dy-=2*Math.PI;if(dy<-Math.PI)dy+=2*Math.PI;to.yaw=state.yaw+dy;
+    if('ortho' in v)state.ortho=v.ortho;
+    if(instant){Object.assign(state,{target:[...to.target]},{distance:to.distance,yaw:to.yaw,pitch:to.pitch});sync();anim=null;return;}
+    anim={t0:performance.now(),from:{target:[...state.target],distance:state.distance,yaw:state.yaw,pitch:state.pitch},to};
+  }
+  function home(){setView({target:[3,3,0],distance:30,yaw:.6,pitch:-.44,ortho:false},true);}
   home();
-  function sphere(e){const r=canvas.getBoundingClientRect(),s=Math.min(r.width,r.height),x=(2*(e.clientX-r.left)-r.width)/s,y=(r.height-2*(e.clientY-r.top))/s,d=x*x+y*y;return d<=1?[x,y,Math.sqrt(1-d)]:normalize([x,y,0]);}
-  let drag=null;
+
+  const keys=new Set();let drag=null,last=performance.now();
   canvas.style.touchAction='none';
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
   canvas.addEventListener('pointerdown',e=>{
-    if(drag || ![0,2].includes(e.button))return;
-    drag={id:e.pointerId,p:sphere(e),x:e.clientX,y:e.clientY,q:[...state.rotation],target:[...state.target],pan:e.shiftKey||e.button===2};
-    state.actions++;canvas.setPointerCapture(e.pointerId);
+    if(drag)return;
+    let mode=null;
+    if(e.button===1||(e.button===0&&e.shiftKey))mode='pan';
+    else if(e.button===2)mode='look';
+    else if(e.button===0)mode='orbit';             // 움직이지 않고 떼면 클릭 = 선택(student.js)
+    if(!mode)return;
+    e.preventDefault();anim=null;canvas.focus();
+    drag={id:e.pointerId,mode,x:e.clientX,y:e.clientY};state.mode=mode;state.actions++;
+    canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener('pointermove',e=>{
-    if(!drag || drag.id!==e.pointerId)return;
-    if(drag.pan){
-      const r=canvas.getBoundingClientRect(),unit=2*state.distance*Math.tan(state.fov*Math.PI/360)/r.height;
-      const right=rotate(drag.q,[1,0,0]),up=rotate(drag.q,[0,1,0]);
-      state.target=drag.target.map((v,i)=>v-(e.clientX-drag.x)*unit*right[i]+(e.clientY-drag.y)*unit*up[i]);
-    }else{
-      // 현재 포인터에서 시작점으로의 역회전은 카메라를 움직여 물체가 드래그를 따라가게 합니다.
-      const current=sphere(e),dot=current.reduce((v,x,i)=>v+x*drag.p[i],0);
-      let q=[...cross(current,drag.p),1+dot];
-      if(Math.hypot(...q)<1e-7){const axis=normalize(cross(current,Math.abs(current[0])<.9?[1,0,0]:[0,1,0]));q=[...axis,0];}
-      state.rotation=normalize(mul(drag.q,normalize(q)));
+    if(!drag||drag.id!==e.pointerId)return;
+    const dx=e.clientX-drag.x,dy=e.clientY-drag.y;drag.x=e.clientX;drag.y=e.clientY;
+    if(drag.mode==='orbit'||drag.mode==='look'){
+      const eye=eyeOf();
+      if(state.ortho)state.ortho=false;   // O1·O2 직교 뷰에서 돌리면 원근으로 돌아간다
+      state.yaw-=dx*.005;state.pitch-=dy*.005;sync();
+      if(drag.mode==='look'){const o=offset();state.target=eye.map((v,i)=>v-o[i]);}  // 눈 위치 고정
+    }else if(drag.mode==='pan'){
+      const r=canvas.getBoundingClientRect(),unit=2*state.distance*Math.tan(state.fov*Math.PI/360)/r.height,{right,up}=axes();
+      state.target=state.target.map((v,i)=>v-dx*unit*right[i]+dy*unit*up[i]);
     }
   });
-  for(const event of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(event,e=>{if(drag?.id===e.pointerId)drag=null;});
-  canvas.addEventListener('wheel',e=>{e.preventDefault();state.distance=Math.max(.12,Math.min(100,state.distance*Math.exp(e.deltaY*.001)));state.actions++;},{passive:false});
-  canvas.addEventListener('keydown',e=>{
-    if(!['ArrowLeft','ArrowRight','ArrowUp','ArrowDown','+','-','Home'].includes(e.key))return;e.preventDefault();state.actions++;
-    if(e.key==='Home'){home();return;}
-    if(e.key==='+')state.distance=Math.max(.12,state.distance/1.12);
-    else if(e.key==='-')state.distance=Math.min(100,state.distance*1.12);
-    else {const h=e.key==='ArrowLeft'?.06:e.key==='ArrowRight'?-.06:0,v=e.key==='ArrowUp'?.06:e.key==='ArrowDown'?-.06:0;state.rotation=normalize(mul(state.rotation,normalize([v,h,0,1])));}
+  for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(drag?.id===e.pointerId){drag=null;state.mode='';keys.clear();}});
+  canvas.addEventListener('wheel',e=>{e.preventDefault();anim=null;state.distance=Math.max(.12,Math.min(100,state.distance*Math.exp(e.deltaY*.001)));state.actions++;},{passive:false});
+  addEventListener('keydown',e=>{
+    const k=e.key.toLowerCase();
+    if(drag?.mode==='look'&&'wasdqe'.includes(k)&&k.length===1){e.preventDefault();if(!keys.has(k))state.actions++;keys.add(k);return;}
+    if(document.activeElement!==canvas)return;
+    if(e.key==='Home'){e.preventDefault();state.actions++;home();}
   });
-  function camera(){const offset=rotate(state.rotation,[0,0,state.distance]);return {eye:state.target.map((v,i)=>v+offset[i]),target:[...state.target],up:rotate(state.rotation,[0,1,0])};}
-  return {state,home,camera};
+  addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+  addEventListener('keydown',e=>{if(e.key==='Shift')keys.add('shift');});
+  addEventListener('keyup',e=>{if(e.key==='Shift')keys.delete('shift');});
+
+  // 매 프레임: 포커스 애니메이션 + 비행 이동
+  (function tick(now){
+    const dt=Math.min(.05,(now-last)/1000);last=now;
+    if(anim){
+      const k=Math.min(1,(now-anim.t0)/400),s=k*k*(3-2*k),a=anim.from,b=anim.to;
+      state.target=a.target.map((v,i)=>v+(b.target[i]-v)*s);
+      state.distance=a.distance*Math.pow(b.distance/a.distance,s);
+      state.yaw=a.yaw+(b.yaw-a.yaw)*s;state.pitch=a.pitch+(b.pitch-a.pitch)*s;sync();
+      if(k>=1)anim=null;
+    }
+    if(drag?.mode==='look'&&keys.size){
+      const {right,up,forward}=axes(),speed=(keys.has('shift')?12:4)*dt,mv=[0,0,0];
+      const add=(v,s)=>v.forEach((x,i)=>mv[i]+=x*s);
+      if(keys.has('w'))add(forward,1);if(keys.has('s'))add(forward,-1);
+      if(keys.has('d'))add(right,1);if(keys.has('a'))add(right,-1);
+      if(keys.has('e'))add([0,1,0],1);if(keys.has('q'))add([0,1,0],-1);
+      state.target=state.target.map((v,i)=>v+mv[i]*speed);
+    }
+    requestAnimationFrame(tick);
+  })(performance.now());
+
+  function camera(){
+    const c={eye:eyeOf(),target:[...state.target],up:rotate(state.rotation,[0,1,0])};
+    // 직교일 때 화면 세로 크기 = 원근에서 피벗 거리에 보이던 크기 (유니티와 같은 방식)
+    if(state.ortho){c.orthographic=true;c.halfHeight=state.distance*Math.tan(state.fov*Math.PI/360);c.near=.02;c.far=200;
+      const o=offset(),n=normalize(o);c.eye=state.target.map((v,i)=>v+n[i]*80);}
+    return c;
+  }
+  return {state,home,camera,setView,axes,eyeOf};
 };
