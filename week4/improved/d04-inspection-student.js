@@ -26,17 +26,12 @@
 
   // ── UI: 하이어라키 + 숨기기 + 조작 안내 ──
   const ui = document.querySelector('#student-ui');
-  ui.innerHTML = `<h2 style="font-size:15px;margin:14px 0 6px">관찰 대상 (버튼: 할 일과 미니맵 위치 · 화면의 명판 클릭: 찾음 표시)</h2>
+  ui.innerHTML = `<h2 style="font-size:15px;margin:14px 0 6px">관찰 진행 (화면의 명판을 클릭하면 찾음)</h2>
     <div id="s-cur" class="note" style="margin:0 0 8px"></div>
-    <div id="s-list" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"></div>
+    <div id="s-list" style="display:flex;flex-wrap:wrap;gap:4px 10px;font-size:13px"></div>
     <h2 style="font-size:15px;margin:14px 0 6px">가림 숨기기</h2>
     <div id="s-hide"></div><div id="s-hidden" class="note" style="margin:6px 0"></div>
     <p id="s-clicks" class="note" style="margin:6px 0"></p>`;
-  items.forEach((p, i) => {
-    const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = p.id; b.title = p.name;
-    b.onclick = () => { clicks++; select(i); };
-    document.querySelector('#s-list').append(b);
-  });
   const groups = [['furniture', '실험대(가구)'], ['roof', '옥상 태양광 패널'], ['comparison-front', '전면 비교 패널(O1)']];
   for (const [g, label] of groups) {
     const l = document.createElement('label'); l.style.display = 'block';
@@ -49,12 +44,10 @@
   function refresh() {
     const p = items[selected];
     document.querySelector('#s-cur').innerHTML = (p
-      ? `<strong>선택: ${p.id} ${p.name}</strong><br>${p.task}<br>미니맵의 빨간 점 위치로 직접 이동해 명판을 클릭하면 '찾음'`
-      : `<strong>선택 없음</strong> · 아래 버튼이나 화면의 명판을 클릭`) + `<br>진행 ${done.size}/${items.length}`;
-    [...document.querySelectorAll('#s-list button')].forEach((b, i) => {
-      b.style.outline = i === selected ? '2px solid var(--d-accent)' : '';
-      b.style.opacity = done.has(items[i].id) && i !== selected ? '.6' : '1';
-    });
+      ? `<strong>현재: ${p.id} ${p.name}</strong><br>${p.task}<br>미니맵 빨간 점 = 이 대상 위치`
+      : `<strong>현재 대상 없음</strong> · 명판을 찾아 클릭하세요`) + `<br>진행 ${done.size}/${items.length}`;
+    // 찾은 것만 ✓ 표시하는 체크리스트 (버튼 아님)
+    document.querySelector('#s-list').innerHTML = items.map(q => `<span style="opacity:${done.has(q.id) ? 1 : .45}">${done.has(q.id) ? '✓' : '○'} ${q.id}</span>`).join('');
     const names = groups.filter(([g]) => hidden.has(g)).map(([, l]) => l);
     document.querySelector('#s-hidden').innerHTML = names.length
       ? `⚠️ 숨김 중: ${names.join(', ')} <button class="btn" id="s-restore" type="button">모두 복원</button>` : '숨긴 부분 없음';
