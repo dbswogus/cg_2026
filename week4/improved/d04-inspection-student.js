@@ -10,26 +10,23 @@
   const done = new Set();
   let selected = -1, clicks = 0;
 
-  // ── 초점 위치 계산 ──
-  // P: 명판 앞(법선 방향)에서 약간 위. 명판 높이가 화면 세로의 18%가 되는 거리.
-  // O1/O2: 지정 방향의 직교 축 뷰. 화면 세로 4.4m로 고정해 A·B를 같은 배율로 본다.
-  function frame(i) {
-    const p = items[i]; if (!p) return;
-    if (p.members) {
-      const yaw = p.id === 'O1' ? 0 : Math.PI / 2;          // O1: +z에서 −z · O2: +x에서 −x
-      controls.setView({ target: [...p.position], yaw, pitch: 0, distance: 2.2 / Math.tan(st.fov * Math.PI / 360), ortho: true });
-    } else {
-      const h = Math.max(p.size[1], p.size[0] * 0.6);
-      const d = Math.max(0.6, (h / 0.18) / 2 / Math.tan(st.fov * Math.PI / 360));
-      controls.setView({ target: [...p.position], yaw: p.yaw, pitch: -0.12, distance: d, ortho: false });
-    }
-    done.add(p.id); refresh();
+  // ── 직교 뷰 (O1·O2 비교용) ──
+  // 화면 가운데 물체를 피벗으로 잡고, 거리(=배율)는 그대로 둔 채 방향만 축에 맞춘다.
+  // 정면: +z에서 −z (가로 x, 세로 y) · 오른쪽: +x에서 −x (가로 z, 세로 y, +z가 화면 왼쪽)
+  function axisView(kind) {
+    clicks++;
+    if (kind === 'persp') { controls.setView({ ortho: false }, true); refresh(); return; }
+    controls.pivotToCenter();
+    controls.setView({ yaw: kind === 'right' ? Math.PI / 2 : 0, pitch: 0, ortho: true });
+    refresh();
   }
-  function select(i) { selected = i; refresh(); }
+  // 목록 버튼: 무엇을 찾아야 하는지와 미니맵 위치만 알려 준다 (이동은 직접)
+  // 화면에서 명판을 직접 클릭하면 '찾음'으로 표시한다
+  function select(i, found) { selected = i; if (found) done.add(items[i].id); refresh(); }
 
   // ── UI: 하이어라키 + 숨기기 + 조작 안내 ──
   const ui = document.querySelector('#student-ui');
-  ui.innerHTML = `<h2 style="font-size:15px;margin:14px 0 6px">관찰 대상 (클릭: 선택 · F 또는 더블클릭: 이동)</h2>
+  ui.innerHTML = `<h2 style="font-size:15px;margin:14px 0 6px">관찰 대상 (버튼: 할 일과 미니맵 위치 · 화면의 명판 클릭: 찾음 표시)</h2>
     <div id="s-cur" class="note" style="margin:0 0 8px"></div>
     <div id="s-list" style="display:grid;grid-template-columns:repeat(4,1fr);gap:6px"></div>
     <h2 style="font-size:15px;margin:14px 0 6px">가림 숨기기</h2>
@@ -38,11 +35,7 @@
   items.forEach((p, i) => {
     const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = p.id; b.title = p.name;
     b.onclick = () => { clicks++; select(i); };
-    b.ondblclick = () => { frame(i); };
     document.querySelector('#s-list').append(b);
-  });
-  addEventListener('keydown', e => {
-    if (e.key.toLowerCase() === 'f' && !st.mode && !/INPUT|SELECT/.test(document.activeElement.tagName)) { st.actions++; frame(selected); }
   });
   const groups = [['furniture', '실험대(가구)'], ['roof', '옥상 태양광 패널'], ['comparison-front', '전면 비교 패널(O1)']];
   for (const [g, label] of groups) {
@@ -56,7 +49,7 @@
   function refresh() {
     const p = items[selected];
     document.querySelector('#s-cur').innerHTML = (p
-      ? `<strong>선택: ${p.id} ${p.name}</strong><br>${p.task}<br><kbd>F</kbd>를 누르면 이 대상 앞으로 이동`
+      ? `<strong>선택: ${p.id} ${p.name}</strong><br>${p.task}<br>미니맵의 빨간 점 위치로 직접 이동해 명판을 클릭하면 '찾음'`
       : `<strong>선택 없음</strong> · 아래 버튼이나 화면의 명판을 클릭`) + `<br>진행 ${done.size}/${items.length}`;
     [...document.querySelectorAll('#s-list button')].forEach((b, i) => {
       b.style.outline = i === selected ? '2px solid var(--d-accent)' : '';
@@ -77,9 +70,8 @@
   canvas.addEventListener('pointerup', e => {
     if (!downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) { downAt = null; return; }
     downAt = null; canvas.focus();
-    const i = pick(e); if (i >= 0) { clicks++; select(i); }
+    const i = pick(e); if (i >= 0) { clicks++; select(i, true); }
   });
-  canvas.addEventListener('dblclick', e => { const i = pick(e); if (i >= 0) frame(i); });
   function pick(e) {
     const r = canvas.getBoundingClientRect(), x = (2 * (e.clientX - r.left) / r.width - 1), y = 1 - 2 * (e.clientY - r.top) / r.height;
     const cam = controls.camera(), { right, up, forward } = controls.axes(), t = Math.tan(st.fov * Math.PI / 360), asp = r.width / r.height;
@@ -101,8 +93,14 @@
     return best;
   }
 
+  const giz = document.createElement('div');
+  giz.style.cssText = 'position:absolute;right:10px;top:10px;display:flex;flex-direction:column;gap:4px';
+  giz.innerHTML = [['front', '정면 직교 (O1)'], ['right', '오른쪽 직교 (O2)'], ['persp', '원근으로']]
+    .map(([k, l]) => `<button class="btn" data-v="${k}" type="button" style="padding:3px 8px;font-size:12px">${l}</button>`).join('');
+  giz.onclick = e => { if (e.target.dataset.v) axisView(e.target.dataset.v); };
+  canvas.parentElement.append(giz);
   const tag = document.createElement('div');
-  tag.style.cssText = 'position:absolute;left:10px;top:10px;padding:4px 8px;background:rgba(255,255,255,.85);font:12px/1.5 sans-serif;border-radius:4px;pointer-events:none';
+  tag.style.cssText = 'position:absolute;left:10px;top:10px;max-width:calc(100% - 180px);padding:4px 8px;background:rgba(255,255,255,.85);font:12px/1.5 sans-serif;border-radius:4px;pointer-events:none';
   canvas.parentElement.append(tag);
 
   // ── 그리기: 메인 뷰 + 미니맵 ──
@@ -115,7 +113,7 @@
     V.drawView(controls.camera(), [0, 0, W, H]);
     const half = st.distance * Math.tan(st.fov * Math.PI / 360);
     tag.textContent = (st.ortho ? `직교 · 화면 세로 ${(2 * half).toFixed(1)} m` : '원근') +
-      (st.mode === 'look' ? ' · 둘러보기: WASD/QE로 이동, Shift 빠르게' : st.mode === 'orbit' ? ' · 회전: 화면 가운데 물체 중심' : st.mode === 'pan' ? ' · 평행 이동' : ' · 클릭: 선택 · F: 이동 · Alt+드래그: 회전 · 우클릭: 둘러보기');
+      (st.mode === 'look' ? ` · 둘러보기: WASD/QE 이동 (속도 ${st.speed.toFixed(0)} m/s, 휠로 조절, Shift ×3)` : st.mode === 'orbit' ? ' · 회전: 화면 가운데 물체 중심' : st.mode === 'pan' ? ' · 평행 이동' : ' · WASD/QE: 이동 · 우클릭: 둘러보기 · Alt+드래그: 회전 · 클릭: 명판 선택');
     // 미니맵: 자기 비율(16:10)로 그려 찌그러지지 않는다
     const mw = Math.round(Math.min(W, H * 1.6) * 0.28), mh = Math.round(mw / 1.6), pad = Math.round(8 * W / canvas.clientWidth);
     const ov = { eye: [23, 18, 22], target: [3, 3, 0], up: [0, 1, 0], fov: 45 };

@@ -1,7 +1,7 @@
 /* 유니티 씬 뷰를 참고한 카메라.
    카메라 = 피벗(target) + 방향(yaw, pitch) + 거리(distance). 트랙볼 대신 yaw/pitch 턴테이블을 쓴다.
    왼쪽 클릭: 선택(student.js) · Alt + 왼쪽 드래그: 화면 가운데 물체 중심으로 회전
-   우클릭 드래그: 제자리에서 둘러보기 (+ WASD/QE 이동, Shift 빠르게)
+   우클릭 드래그: 제자리에서 둘러보기 · WASD/QE: 이동 (Shift ×3, 우클릭 중 휠로 속도 조절)
    휠 버튼 드래그: 평행 이동 · 휠: 줌 · Home: 전체 보기 */
 window.InspectionControls = function(canvas) {
   const normalize=v=>{const n=Math.hypot(...v)||1;return v.map(x=>x/n);};
@@ -12,7 +12,7 @@ window.InspectionControls = function(canvas) {
     a[3]*b[3]-a[0]*b[0]-a[1]*b[1]-a[2]*b[2]];
   const rotate=(q,v)=>mul(mul(q,[...v,0]),[-q[0],-q[1],-q[2],q[3]]).slice(0,3);
   const LIMIT=Math.PI/2;
-  const state={target:[3,3,0],distance:30,yaw:.6,pitch:-.44,rotation:[0,0,0,1],fov:45,ortho:false,actions:0,mode:''};
+  const state={target:[3,3,0],distance:30,yaw:.6,pitch:-.44,rotation:[0,0,0,1],fov:45,ortho:false,actions:0,mode:'',speed:10};
   function sync(){
     state.pitch=Math.max(-LIMIT,Math.min(LIMIT,state.pitch));
     state.rotation=normalize(mul([0,Math.sin(state.yaw/2),0,Math.cos(state.yaw/2)],[Math.sin(state.pitch/2),0,0,Math.cos(state.pitch/2)]));
@@ -79,15 +79,19 @@ window.InspectionControls = function(canvas) {
       state.target=state.target.map((v,i)=>v-dx*unit*right[i]+dy*unit*up[i]);
     }
   });
-  for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(drag?.id===e.pointerId){drag=null;state.mode='';keys.clear();}});
-  canvas.addEventListener('wheel',e=>{e.preventDefault();anim=null;state.distance=Math.max(.12,Math.min(100,state.distance*Math.exp(e.deltaY*.001)));state.actions++;},{passive:false});
+  for(const ev of ['pointerup','pointercancel','lostpointercapture'])canvas.addEventListener(ev,e=>{if(drag?.id===e.pointerId){drag=null;state.mode='';}});
+  canvas.addEventListener('wheel',e=>{e.preventDefault();anim=null;
+    if(drag?.mode==='look'){state.speed=Math.max(1,Math.min(80,state.speed*Math.exp(-e.deltaY*.002)));return;}  // 둘러보는 중 휠 = 이동 속도 (유니티와 같음)
+   state.distance=Math.max(.12,Math.min(100,state.distance*Math.exp(e.deltaY*.001)));state.actions++;},{passive:false});
   addEventListener('keydown',e=>{
     const k=e.key.toLowerCase();
-    if(drag?.mode==='look'&&'wasdqe'.includes(k)&&k.length===1){e.preventDefault();if(!keys.has(k))state.actions++;keys.add(k);return;}
+    // WASD/QE는 우클릭 없이도 이동 (입력창에 글자를 칠 때만 제외)
+    if(k.length===1&&'wasdqe'.includes(k)&&!/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName||'')){e.preventDefault();if(!keys.has(k))state.actions++;keys.add(k);anim=null;return;}
     if(document.activeElement!==canvas)return;
     if(e.key==='Home'){e.preventDefault();state.actions++;home();}
   });
   addEventListener('keyup',e=>keys.delete(e.key.toLowerCase()));
+  addEventListener('blur',()=>keys.clear());
   addEventListener('keydown',e=>{if(e.key==='Shift')keys.add('shift');});
   addEventListener('keyup',e=>{if(e.key==='Shift')keys.delete('shift');});
 
@@ -101,8 +105,8 @@ window.InspectionControls = function(canvas) {
       state.yaw=a.yaw+(b.yaw-a.yaw)*s;state.pitch=a.pitch+(b.pitch-a.pitch)*s;sync();
       if(k>=1)anim=null;
     }
-    if(drag?.mode==='look'&&keys.size){
-      const {right,up,forward}=axes(),speed=(keys.has('shift')?12:4)*dt,mv=[0,0,0];
+    if([...keys].some(k=>k!=='shift')){
+      const {right,up,forward}=axes(),speed=state.speed*(keys.has('shift')?3:1)*dt,mv=[0,0,0];
       const add=(v,s)=>v.forEach((x,i)=>mv[i]+=x*s);
       if(keys.has('w'))add(forward,1);if(keys.has('s'))add(forward,-1);
       if(keys.has('d'))add(right,1);if(keys.has('a'))add(right,-1);
@@ -119,5 +123,5 @@ window.InspectionControls = function(canvas) {
       const o=offset(),n=normalize(o);c.eye=state.target.map((v,i)=>v+n[i]*80);}
     return c;
   }
-  return {state,home,camera,setView,axes,eyeOf};
+  return {state,home,camera,setView,axes,eyeOf,pivotToCenter};
 };
