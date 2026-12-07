@@ -13,7 +13,7 @@
 
 ### 단계 0 — 시작 화면
 
-![단계 0](images/step0-start.png)
+![단계 0](images/todo1.png)
 
 회색 큐브에 Phong 조명만 적용된 상태이다.
 
@@ -24,7 +24,7 @@ vec3 base=uTint;
 base = srgbToLinear(texture(uColor, vUV).rgb) * uTint;
 ```
 
-![단계 1](images/step1-color.png)
+![단계 1](images/todo2.png)
 
 `texture(uColor, vUV)`로 픽셀마다 보간된 UV 위치의 색을 읽는다. JPEG 색 이미지는 사람 눈에 맞춘 sRGB로 저장되어 있어서, 조명 계산 전에 `srgbToLinear()`로 선형 값으로 바꾼다. 셰이더 마지막에 `linearToSrgb()`가 화면 출력용으로 다시 바꿔 주므로 선형화는 여기서 한 번만 한다.
 
@@ -73,7 +73,7 @@ rough = max(arm.g*uRough, 0.045);
 metal = arm.b*uMetal;
 ```
 
-![단계 3](images/step3-arm.png)
+![단계 3](images/todo3.png)
 
 ARM 맵은 R에 AO, G에 roughness, B에 metallic을 담은 이미지 한 장이다. 이전 단계까지는 슬라이더 값 하나가 큐브 전체에 적용되었지만, 이제는 픽셀마다 다른 값을 읽고 슬라이더는 맵 값에 곱하는 배율이 된다. 숫자 데이터이므로 sRGB 변환을 하지 않는다. roughness가 0이 되면 D 계산의 분모가 0에 가까워지므로 최소값 0.045를 둔다.
 
@@ -104,7 +104,7 @@ if (uNormalStrength > 0.0) {
 
 | normal 강도 0 | normal 강도 5 |
 |---|---|
-| ![normal 0](images/step4-normal0.png) | ![normal 5](images/step4-normal5.png) |
+| ![normal 0](images/todo4_normal0.png) | ![normal 5](images/todo4_normal5.png) |
 
 normal map은 각 점이 향하는 방향을 이미지로 저장한 것이다. 평평한 곳은 (0.5, 0.5, 1)이라 보라색으로 보인다. `*2.0-1.0`으로 0~1 색 값을 −1~1 방향으로 바꾸고, TBN 행렬로 이미지 기준 방향을 실제 3D 방향으로 바꾼다. T와 B는 `dFdx`, `dFdy`로 옆 픽셀과의 위치·UV 차이를 구해서 만든다.
 
